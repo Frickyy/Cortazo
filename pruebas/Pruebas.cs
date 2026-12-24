@@ -7,7 +7,10 @@ using System.Threading;
 
 namespace Editor
 {
-    /// <summary>Uso: pruebas.exe carpeta-de-salida grupo a.mp4 b.mp4 c.mp4 (a y c con la misma configuracion; b, con otra)</summary>
+    /// <summary>
+    /// Uso: pruebas.exe carpeta-de-salida grupo a.mp4 b.mp4 c.mp4 (a y c con la misma configuracion; b, con otra)
+    /// Grupos: copia, exacto, tamano, raro (los videos que siguen a los tres primeros) y sincro (videos con un destello y un pitido en cada segundo; ver crear-videos.sh).
+    /// </summary>
     static class Pruebas
     {
         static int bad;
@@ -54,19 +57,58 @@ namespace Editor
                 + s.Width + "x" + s.Height + " a " + s.Fps.ToString("0.#") + ", " + s.Frames.Length + " fotogramas, " + s.Duration.ToString("0.000") + " s" + (plan.Reason != null ? " (" + plan.Reason + ")" : ""));
             Check(Math.Abs(s.Duration - plan.Seconds) < 1.5 / plan.Fps, name + ": dura lo previsto (" + plan.Seconds.ToString("0.000") + ")");
             double gap = 0; for (int i = 1; i < s.Frames.Length; i++) gap = Math.Max(gap, s.Frames[i].Time - s.Frames[i - 1].Time);
-            Check(gap < 1.6 / plan.Fps, name + ": sin saltos en la imagen (" + (gap * 1000).ToString("0.0") + " ms)");
+            double own = 1 / plan.Fps; // el original puede traer sus propios huecos
+            foreach (var p in plan.Parts) for (int i = 1; i < p.Source.Frames.Length; i++) if (p.Source.Frames[i - 1].Time > p.Start - 1e-4 && p.Source.Frames[i].Time < p.End) own = Math.Max(own, p.Source.Frames[i].Time - p.Source.Frames[i - 1].Time);
+            Check(gap < own + 0.6 / plan.Fps, name + ": sin saltos en la imagen (" + (gap * 1000).ToString("0.0") + " ms)");
             Check(s.Frames[0].Time < 0.001, name + ": imagen y sonido arrancan juntos (" + (s.Frames[0].Time * 1000).ToString("0.0") + " ms)");
             Check(!back, name + ": el avance no retrocede");
             Check(!plan.HasAudio || Math.Abs(AudioSeconds(f) - plan.Seconds) < 0.05, name + ": el sonido dura igual que la imagen");
             Check(Errors(f) == "", name + ": se decodifica sin errores");
             return s;
         }
+        /// <summary>Los momentos en que algo pasa de un limite, con lo que escribe un filtro de ffmpeg.</summary>
+        static List<double> Rises(string args, string key, double limit)
+        {
+            var l = new List<double>(); double t = 0, last = -9;
+            Ffmpeg.Read("-hide_banner -nostdin -v error " + args, x =>
+            {
+                int i = x.IndexOf("pts_time:"); if (i >= 0) { t = double.Parse(x.Substring(i + 9).Trim(), System.Globalization.CultureInfo.InvariantCulture); return; }
+                i = x.IndexOf(key + "="); double v;
+                if (i >= 0 && double.TryParse(x.Substring(i + key.Length + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) && v > limit) { if (t - last > 0.3) l.Add(t); last = t; }
+            });
+            return l;
+        }
+        /// <summary>El sonido respecto de la imagen, en ms: la peor diferencia entre cada destello y su pitido.</summary>
+        static void Sync(string name, List<Part> parts, Options o)
+        {
+            Plan plan; var r = Make(name, parts, o, out plan);
+            var light = Rises("-i " + Ffmpeg.Quote(r.Path) + " -map 0:V:0 -fps_mode passthrough -vf \"signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG:file=-\" -f null -", "YAVG", 120);
+            var beep = Rises("-i " + Ffmpeg.Quote(r.Path) + " -map 0:a:0 -af \"asetnsamples=n=48,astats=metadata=1:reset=1:measure_overall=Peak_level:measure_perchannel=none,ametadata=mode=print:file=-\" -f null -", "Peak_level", -10);
+            double worst = 0; int pairs = 0;
+            foreach (double t in light) { double best = 9; foreach (double b in beep) if (Math.Abs(b - t) < Math.Abs(best)) best = b - t; if (Math.Abs(best) < 0.4) { pairs++; if (Math.Abs(best) > Math.Abs(worst)) worst = best; } }
+            Check(pairs >= 3 && pairs >= light.Count - 1 && Math.Abs(worst) < 0.004, name + ": imagen y sonido juntos (" + pairs + " de " + light.Count + " destellos, peor " + (worst * 1000).ToString("0.0") + " ms)");
+        }
+
         static int Count(Source s, double a, double b) { return s.Frames.Count(f => f.Time >= a - 1e-4 && f.Time < b - 1e-4); }
 
         static int Main(string[] a)
         {
             dir = a[0]; Directory.CreateDirectory(dir);
             var sw = Stopwatch.StartNew();
+            if (a[1] == "sincro")
+            {
+                var all = a.Skip(2).Select(f => Source.Open(f)).ToList();
+                foreach (var s in all)
+                {
+                    string name = Path.GetFileName(s.Path).Replace('.', '-');
+                    Func<List<Part>> two = () => new List<Part> { new Part(s, 1.7, 5.3), new Part(s, 6.6, 9.4) };
+                    Sync("sincro-rapido-" + name, two(), new Options());
+                    Sync("sincro-exacto-" + name, two(), new Options { Exact = true });
+                }
+                if (all.Count > 1) Sync("sincro-mezcla", all.Select(s => new Part(s, 2.4, 5.6)).ToList(), new Options());
+                Console.WriteLine(bad == 0 ? "TODO BIEN" : bad + " MAL");
+                return bad;
+            }
             Source A = Source.Open(a[2]), B = Source.Open(a[3]), C = Source.Open(a[4]);
             Console.WriteLine("abrir los tres: " + sw.ElapsedMilliseconds + " ms");
             Plan p;

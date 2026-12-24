@@ -17,6 +17,7 @@ namespace Editor
     {
         public double Time, Decode; // segundos desde el principio del archivo
         public bool Key;            // se puede empezar aqui sin volver a codificar
+        public bool Hidden;         // el archivo lo trae pero dice que no se vea: pasa en los videos cortados sin volver a codificar
     }
 
     /// <summary>Un video abierto. Todo sale de una sola pasada de ffmpeg que no decodifica nada.</summary>
@@ -24,11 +25,11 @@ namespace Editor
     {
         public string Path, Codec, Extra; // Extra: firma de la cabecera del codificador
         public int Width, Height, Rotation;
-        public double Fps, Duration, Start; // Start: donde empieza el reloj del archivo
+        public double Fps, Duration, Start; // Start: lo que hay que sumar a nuestros tiempos para tener los que lleva escritos el archivo
         public bool HasAudio, Reordered;    // Reordered: tiene fotogramas B
         public bool Seekable;               // ffmpeg sabe saltar justo a un fotograma clave
-        public Frame[] Frames;              // en orden de imagen
-        public double[] Keys;
+        public Frame[] Frames;              // los que se ven, en orden de imagen
+        public double[] Keys, Hidden;       // Hidden: los tiempos de los escondidos, que estan antes del primero que se ve
 
         /// <summary>Ancho y alto tal como se ven, con el giro aplicado.</summary>
         public int ViewWidth { get { return Rotation % 180 == 0 ? Width : Height; } }
@@ -40,6 +41,9 @@ namespace Editor
             path = System.IO.Path.GetFullPath(path);
             var s = new Source { Path = path };
             var frames = new List<Frame>();
+            var stamps = new List<string>(); // el tiempo de cada uno, tal como lo escribe ffmpeg
+            HashSet<string> fresh = null;
+            Thread check = null;
             double tb = 0;
             string log = Ffmpeg.Read("-hide_banner -nostdin -i " + Ffmpeg.Quote(path) + " -map 0:V:0 -c copy -f framecrc -", line =>
             {
@@ -50,30 +54,43 @@ namespace Editor
                     string v = line.Substring(colon + 2).Trim();
                     if (line.StartsWith("#tb 0")) { var p = v.Split('/'); tb = Num(p[0]) / Num(p[1]); }
                     else if (line.StartsWith("#extradata 0")) s.Extra = v;
-                    else if (line.StartsWith("#codec_id 0")) s.Codec = v;
+                    else if (line.StartsWith("#codec_id 0"))
+                    {
+                        s.Codec = v;
+                        if (v == "h264") { check = new Thread(() => fresh = Restarts(path)); check.Start(); }
+                    }
                     else if (line.StartsWith("#dimensions 0")) { var p = v.Split('x'); s.Width = int.Parse(p[0]); s.Height = int.Parse(p[1]); }
                     return;
                 }
                 var f = line.Split(',');
                 if (f.Length < 6 || tb == 0) return;
-                bool key = true;
+                int flags = 1; // sin nada escrito es un fotograma clave
                 for (int i = 6; i < f.Length; i++)
                 {
                     string x = f[i].Trim();
-                    if (x.StartsWith("F=0x")) key = (Convert.ToInt32(x.Substring(4), 16) & 1) != 0;
+                    if (x.StartsWith("F=0x")) flags = Convert.ToInt32(x.Substring(4), 16);
                 }
-                frames.Add(new Frame { Decode = Num(f[1]) * tb, Time = Num(f[2]) * tb, Key = key });
+                frames.Add(new Frame { Decode = Num(f[1]) * tb, Time = Num(f[2]) * tb, Key = (flags & 1) != 0, Hidden = (flags & 4) != 0 });
+                stamps.Add(f[2].Trim());
             });
+            if (check != null) check.Join();
             if (frames.Count == 0) throw new EditorException("Ese archivo no tiene video, o está dañado.");
 
             var m = Regex.Match(log, @"Duration: [^,]+, start: (-?[\d.]+)");
             if (m.Success) s.Start = Num(m.Groups[1].Value);
             s.Seekable = Regex.IsMatch(log, @"Input #0, (mov|matroska)");
+            // En un .ts, ffmpeg cuenta distinto segun que pistas se usan: se pregunta que tiempo tiene escrito el primer fotograma.
+            double first = frames[0].Time;
+            if (!s.Seekable) Ffmpeg.Read("-hide_banner -nostdin -copyts -i " + Ffmpeg.Quote(path) + " -map 0:V:0 -c copy -frames:v 1 -f framecrc -",
+                line => { var f = line.Split(','); if (!line.StartsWith("#") && f.Length > 2) s.Start = Num(f[2]) * tb - first; });
             s.HasAudio = Regex.IsMatch(log, @"Stream #0:\d+.*: Audio: (?!none)");
             m = Regex.Match(log, @"display ?matrix: rotation of (-?[\d.]+)", RegexOptions.IgnoreCase);
             if (m.Success) s.Rotation = (((int)Math.Round(-Num(m.Groups[1].Value)) % 360) + 360) % 360;
 
-            // Un fotograma clave sirve para cortar si nada de lo que viene despues se ve antes que el.
+            // Un fotograma clave sirve para cortar si el decodificador puede empezar de cero ahi y nada de lo que viene despues se ve antes que el.
+            if (fresh != null && fresh.Count > 0)
+                for (int i = 0; i < frames.Count; i++)
+                    if (frames[i].Key && !fresh.Contains(stamps[i])) { var f = frames[i]; f.Key = false; frames[i] = f; }
             double least = double.MaxValue;
             for (int i = frames.Count - 1; i >= 0; i--)
             {
@@ -83,6 +100,10 @@ namespace Editor
                 if (Math.Abs(f.Time - f.Decode - (frames[0].Time - frames[0].Decode)) > 1e-6) s.Reordered = true;
             }
             frames.Sort((a, b) => a.Time.CompareTo(b.Time));
+            var hidden = frames.FindAll(f => f.Hidden);
+            if (hidden.Count == frames.Count) hidden.Clear();
+            else frames.RemoveAll(f => f.Hidden);
+            s.Hidden = hidden.ConvertAll(f => f.Time).ToArray();
             s.Frames = frames.ToArray();
             // La mediana, porque un hueco en la grabacion no cambia los fotogramas por segundo.
             var steps = new List<double>();
@@ -101,6 +122,22 @@ namespace Editor
             return s;
         }
 
+        /// <summary>
+        /// Los fotogramas de H.264 desde los que se puede decodificar de cero (IDR). Algunos archivos marcan como clave otros que no lo son,
+        /// y uniendo ahi se perderian imagenes.
+        /// </summary>
+        static HashSet<string> Restarts(string path)
+        {
+            var list = new HashSet<string>();
+            try
+            {
+                Ffmpeg.Read("-hide_banner -nostdin -i " + Ffmpeg.Quote(path) + " -map 0:V:0 -c copy -bsf:v filter_units=pass_types=5 -f framecrc -",
+                    line => { var f = line.Split(','); if (!line.StartsWith("#") && f.Length > 2) list.Add(f[2].Trim()); });
+            }
+            catch (Exception) { } // sin esta lista se confia en lo que dice el archivo
+            return list;
+        }
+
         /// <summary>El fotograma que se esta viendo en ese momento.</summary>
         public int FrameAt(double t)
         {
@@ -112,6 +149,9 @@ namespace Editor
             }
             return lo;
         }
+
+        /// <summary>Donde termina el fotograma que se esta viendo en ese momento.</summary>
+        public double After(double t) { int i = FrameAt(t); return i + 1 < Frames.Length ? Frames[i + 1].Time : Duration; }
 
         /// <summary>Lleva un instante al limite de fotograma mas cercano; el final del video tambien vale.</summary>
         public double Snap(double t)
@@ -221,7 +261,10 @@ namespace Editor
                 var b = p.Source;
                 if (b.Codec != "h264" && b.Codec != "hevc") return "ese formato de video no se puede copiar a un .mp4 compatible";
                 if (!b.Seekable) return "ese tipo de archivo no permite cortar con precisión sin volver a codificar";
-                if (b.KeyBefore(p.Start) < 0) return "ese video no tiene puntos donde cortar sin volver a codificar";
+                bool none = b.KeyBefore(p.Start) < 0;
+                // Con fotogramas escondidos y ademas B, ffmpeg entra un fotograma clave antes de lo que se le pide.
+                if (b.Hidden.Length > 0 && (none || b.Reordered)) return "ese video ya venía cortado con otro programa";
+                if (none) return "ese video no tiene puntos donde cortar sin volver a codificar";
                 if (b.Codec != a.Codec || b.Width != a.Width || b.Height != a.Height || b.Extra != a.Extra || b.Rotation != a.Rotation)
                     return "los videos no se grabaron con la misma configuración";
             }
@@ -343,7 +386,7 @@ namespace Editor
             {
                 int n = 1;
                 foreach (var p in plan.Parts) args += Input(p, false);
-                foreach (var p in plan.Parts) graph += Sound(p, n, plan.Parts.Count) + "[a" + n++ + "];";
+                foreach (var p in plan.Parts) graph += Sound(p, n, plan.Parts.Count, false) + "[a" + n++ + "];";
                 for (int i = 1; i < n; i++) graph += "[a" + i + "]";
                 graph = " -filter_complex \"" + graph + "concat=n=" + plan.Parts.Count + ":v=0:a=1[a]\"";
                 maps += " -map \"[a]\"";
@@ -360,8 +403,20 @@ namespace Editor
         }
 
         // ---- Volver a codificar ----
+        /// <summary>
+        /// En los archivos donde ffmpeg no salta con precision se empieza a leer bastante antes y se corta por los tiempos que lleva
+        /// escritos el archivo, los unicos que valen igual para la imagen y el sonido. Eso (-copyts) es para todo el comando.
+        /// </summary>
+        const double Margin = 20;
+        static bool Written(Plan plan) { return plan.Parts.Exists(p => !p.Source.Seekable); }
+
         static string Input(Part p, bool video)
         {
+            if (!p.Source.Seekable)
+            {
+                double early = Math.Max(0, p.Start - Margin);
+                return (early > 0 ? " -ss " + N(early) : "") + " -t " + N(p.End - early + 1) + " -i " + Ffmpeg.Quote(p.Source.Path);
+            }
             // Para la imagen se entra un poco antes del fotograma y se sale un poco antes del siguiente: asi no falta ni sobra uno.
             double back = video ? 0.4 / p.Source.Fps : 0, from = p.Start - back;
             return (from > 0 ? " -ss " + N(from) : "") + " -t " + N(from > 0 ? p.Length : p.End - back) + " -i " + Ffmpeg.Quote(p.Source.Path);
@@ -369,7 +424,7 @@ namespace Editor
 
         static string Inputs(Plan plan)
         {
-            string s = "";
+            string s = Written(plan) ? " -copyts" : "";
             foreach (var p in plan.Parts) s += Input(p, true);
             if (plan.HasAudio) foreach (var p in plan.Parts) s += Input(p, false);
             return s;
@@ -388,7 +443,8 @@ namespace Editor
             for (int i = 0; i < n; i++)
             {
                 var s = plan.Parts[i].Source;
-                g.Append("[" + i + ":V:0]setpts=PTS-STARTPTS");
+                double zero = s.Start - 0.4 / s.Fps;
+                g.Append("[" + i + ":V:0]" + (s.Seekable ? "" : "trim=start=" + N(zero + plan.Parts[i].Start) + ":end=" + N(zero + plan.Parts[i].End) + ",") + "setpts=PTS-STARTPTS");
                 if (slower || !same) g.Append(",fps=" + N(plan.Fps));
                 if (plan.Options.Vertical)
                 {
@@ -400,18 +456,20 @@ namespace Editor
                         + plan.Width + ":" + plan.Height + ":(ow-iw)/2:(oh-ih)/2");
                 g.Append(",setsar=1,format=yuv420p[v" + i + "];");
             }
-            if (plan.HasAudio) for (int i = 0; i < n; i++) g.Append(Sound(plan.Parts[i], n + i, n) + "[s" + i + "];");
+            if (plan.HasAudio) for (int i = 0; i < n; i++) g.Append(Sound(plan.Parts[i], n + i, n, Written(plan)) + "[s" + i + "];");
             for (int i = 0; i < n; i++) { g.Append("[v" + i + "]"); if (plan.HasAudio) g.Append("[s" + i + "]"); }
             g.Append("concat=n=" + n + ":v=1:a=" + (plan.HasAudio ? 1 : 0) + "[v]" + (plan.HasAudio ? "[a]" : "") + "\"");
             return g.ToString();
         }
 
         /// <summary>El sonido de un tramo, con su duracion exacta aunque falte un pedazo o no haya.</summary>
-        static string Sound(Part p, int input, int parts)
+        /// <param name="written">Los tiempos llegan como estan escritos en el archivo, y no contados desde el comienzo del tramo.</param>
+        static string Sound(Part p, int input, int parts, bool written)
         {
             string len = N(p.Length);
             if (!p.Source.HasAudio) return "anullsrc=r=48000:cl=stereo,atrim=duration=" + len;
-            string s = "[" + input + ":a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=" + len + ",asetpts=PTS-STARTPTS";
+            string s = "[" + input + ":a:0]" + (written ? "asetpts=PTS-" + N(p.Source.Start + p.Start) + "/TB," : "")
+                + "aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=" + len + ",asetpts=PTS-STARTPTS";
             // 5 ms de entrada y salida, para que la union no haga un chasquido.
             if (parts > 1 && p.Length > 0.05) s += ",afade=t=in:d=0.005,afade=t=out:d=0.005:st=" + N(p.Length - 0.005);
             return s;
@@ -425,15 +483,16 @@ namespace Editor
         {
             int kbps = plan.VideoKbps;
             string log = Ffmpeg.Quote(System.IO.Path.Combine(work, "pasada"));
+            double[] done = { 0.35, 0.9, 0.97, 1 }; // el avance al terminar cada paso: si hay que repetir, la barra no vuelve atras
             // Dos pasadas: la primera mide y la segunda reparte los bits. Es lo que mejor clava el tamaño.
             Func<int, int, string> video = (pass, rate) => " -c:v libx264 -preset medium -profile:v high -b:v " + rate + "k -maxrate " + rate * 2
                 + "k -bufsize " + rate * 2 + "k -pass " + pass + " -passlogfile " + log;
             Ffmpeg.Run(Inputs(plan) + Graph(plan) + " -map \"[v]\"" + video(1, kbps) + (plan.HasAudio ? " -map \"[a]\" -c:a pcm_s16le" : "") + " -f null -",
-                plan.Seconds, p => progress(p * 0.4), cancel);
-            for (int attempt = 0; ; attempt++)
+                plan.Seconds, p => progress(p * done[0]), cancel);
+            for (int attempt = 0; ; attempt++) // casi siempre alcanza con uno
             {
                 Ffmpeg.Run(Inputs(plan) + Graph(plan) + Maps(plan) + video(2, kbps) + (plan.HasAudio ? Audio(plan.AudioKbps) : "") + Tail(tmp),
-                    plan.Seconds, p => progress(0.4 + p * 0.6), cancel);
+                    plan.Seconds, p => progress(done[attempt] + p * (done[attempt + 1] - done[attempt])), cancel);
                 long size = new FileInfo(tmp).Length;
                 if (size <= plan.Options.MaxBytes) return;
                 if (attempt == 2) throw new EditorException("No pude hacerlo entrar en ese tamaño. Probá con uno un poco mayor.");
@@ -507,6 +566,8 @@ namespace Editor
                 }
             };
             p.Start();
+            // Clipeo o un juego pueden estar corriendo: que exportar no les saque procesador.
+            try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { } // ya termino
             Job.Add(p);
             return p;
         }
