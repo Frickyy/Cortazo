@@ -343,6 +343,30 @@ namespace Editor
         }
         static string Hash(string file) { using (var h = System.Security.Cryptography.SHA256.Create()) using (var s = File.OpenRead(file)) return BitConverter.ToString(h.ComputeHash(s)); }
 
+        // ---- Consumo ----
+        [DllImport("user32.dll")] static extern bool WaitMessage();
+        /// <summary>Procesador (100 % es un nucleo entero) mientras pasan esos segundos, sin que la prueba gaste.</summary>
+        static double Cpu(double seconds)
+        {
+            var me = Process.GetCurrentProcess(); bool end = false; var t = new System.Windows.Forms.Timer { Interval = (int)(seconds * 1000) }; t.Tick += delegate { end = true; };
+            var a = me.TotalProcessorTime; var sw = Stopwatch.StartNew(); t.Start();
+            while (!end) { WaitMessage(); Application.DoEvents(); }
+            t.Dispose(); me.Refresh(); return (me.TotalProcessorTime - a).TotalSeconds / sw.Elapsed.TotalSeconds * 100;
+        }
+        static string Memory() { var p = Process.GetCurrentProcess(); p.Refresh(); return (p.PrivateMemorySize64 >> 20) + " MB"; }
+        static void consumo(string[] v)
+        {
+            Open(); Console.WriteLine("     vacia: " + Cpu(3).ToString("0.0") + " %, " + Memory());
+            var sw = Stopwatch.StartNew(); Open(v[0]); Console.WriteLine("     de abrir la ventana a ver la imagen: " + sw.ElapsedMilliseconds + " ms"); W(1.5);
+            Console.WriteLine("     en pausa: " + Cpu(4).ToString("0.0") + " %, " + Memory());
+            Key(Keys.Space); W(1); Console.WriteLine("     reproduciendo: " + Cpu(8).ToString("0.0") + " %, " + Memory()); Key(Keys.Space); f.Close(); f = null; W(0.5);
+            var alone = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(-6000, 40, 864, 486) }; var h = alone.Handle; alone.Visible = false;
+            typeof(Control).GetMethod("SetVisibleCore", All).Invoke(alone, new object[] { false }); ShowWindow(h, 4);
+            var e = new Vistazo.Engine(h, alone.ClientSize, SynchronizationContext.Current); e.Ready += () => e.Show(alone.ClientSize, new RectangleF(0, 0, 864, 486)); e.Volume = 0.03; e.Open(v[0]); W(1.5);
+            Console.WriteLine("     el motor de Vistazo solo, reproduciendo: " + Cpu(8).ToString("0.0") + " %"); e.Dispose(); alone.Dispose();
+        }
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+
         // ---- Un caso por cada error que aparecio al revisar el codigo ----
         /// <summary>Videos: uno corto de Clipeo (para copiar), s-b.ts y uno HEVC.</summary>
         static void revision(string[] v)

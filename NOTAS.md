@@ -1,35 +1,25 @@
-# Editor (nombre provisorio): notas del motor
+# Editor (nombre provisorio): notas
 
-`src/Motor.cs` hace todo lo de ffmpeg y no depende de ninguna ventana. Uso:
-
-```
-var s = Source.Open(ruta);                    // 0,1 s por clip; lanza EditorException con un texto para mostrar
-var plan = Motor.Prepare(partes, opciones);   // no escribe nada: sirve para mostrar qué va a pasar
-Motor.Run(plan, salida, avance, cancelar);    // llamar fuera del hilo de la ventana
-```
-
-- `plan.Copy`: se guarda sin volver a codificar. `plan.Added`: segundos de más que quedan por empezar en un punto de corte. `plan.Reason`: por qué no se pudo copiar. La ventana tiene que mostrar las tres cosas en palabras simples.
-- `Source.Keys`: puntos de corte rápido, para marcarlos en la línea de tiempo. `Source.Snap`: lleva un instante al límite de fotograma.
-- `avance` llega desde otro hilo. Los tiempos se cuentan desde el principio del archivo.
+## Archivos
+- `Motor.cs`: todo lo de ffmpeg, sin ventana. `Source.Open(ruta)`, `Motor.Prepare(partes, opciones)` (no escribe nada) y `Motor.Run(...)` (fuera del hilo de la ventana).
+- `Project.cs`: la línea de tiempo y deshacer, sin ventana. `Player.cs`: traduce esa línea de tiempo al motor de Vistazo. `Timeline.cs`, `SidePanel.cs`, `Wave.cs` y `EditorForm.cs`: lo que se ve.
+- `vistazo\`: copias sin modificar; ver `ORIGEN.md`.
 
 ## Lo que hay que saber
-- ffmpeg entra por el tiempo de imagen y sale por el de decodificación. Con fotogramas B no son iguales.
-- Sin `setts`, la imagen copiada arranca 13 a 73 ms después que el sonido. No sacarlo.
-- El sonido se rehace siempre (AAC 192 kbps), también al copiar: así el corte es exacto y no se desfasa.
-- En `.ts` no se puede saltar con precisión: siempre se vuelve a codificar.
-- Discord gratis: 20 MB por archivo desde agosto de 2026 (según su FAQ y la prensa, no 10). WhatsApp: sus páginas dicen 64 MB y también 100 MB; usar 64 para no fallar.
+- ffmpeg entra por el tiempo de imagen y sale por el de decodificación. Con fotogramas B no son iguales. Sin `setts`, la imagen copiada arranca 13 a 73 ms después que el sonido.
+- El sonido se rehace siempre (AAC 192 kbps), también al copiar.
+- Un video ya cortado sin recodificar trae fotogramas escondidos (`F=0x4` en framecrc). No cuentan como visibles.
+- "Clave" no alcanza para cortar al instante: tiene que ser IDR. Se comprueba al abrir, en paralelo.
+- En `.ts`, ffmpeg cuenta los tiempos distinto según qué pistas se usan: se corta con `-copyts`. `-seek_timestamp` no sirve en ffmpeg 9.1.
+- `Player` apunta un 30 % adentro del fotograma: en `.mkv` los tiempos vienen redondeados a milisegundos.
+- La onda se lee con Windows y no con ffmpeg. ffmpeg corre un instante al abrir (la lista de fotogramas) y después solo al guardar.
+- Discord gratis: 20 MB desde el 13/8/2026. WhatsApp: su ayuda dice 64 MB, y 100 con buena conexión; se usa 64.
 
-## Probado (24/12/2026)
-`pruebas/Pruebas.cs`, 176 comprobaciones, todas bien: cortes, unión, tamaño máximo, vertical, cancelar, errores, giro, HEVC, sin sonido, `.mkv`, `.ts` y nombres con comillas y eñes. Sincronía medida con destello y pitido: 1,2 ms de diferencia como mucho.
-
-| Clip de 24 s, 1080p a 60 | Tarda | Queda |
-|---|---|---|
-| Copiar un tramo | 0,3 a 0,6 s | imagen idéntica bit a bit |
-| Máximo 25 MB | 14 s | 23,9 MB, 1080p a 60 |
-| Máximo 10 MB | 9 s | 9,6 MB, 720p a 60 |
-| Máximo 5 MB | 4 s | 4,8 MB, 540p a 30 |
-
-Calidad al codificar (SSIM, 1 es idéntico): NVIDIA 0,989, AMD integrada 0,983, procesador 0,979.
+## Pruebas (`pruebas\`)
+- `crear-videos.sh`: arma los videos de prueba.
+- `Pruebas.cs`: el motor, por grupos (copia, exacto, tamano, raro, sincro).
+- `Modelo.cs`: la línea de tiempo con operaciones al azar contra un modelo tonto.
+- `Ventana.cs`: la ventana entera, fuera de la pantalla y con volumen 3. Grupos: capturas, exactitud, saltos, varios, mouse, guardar, revision, azar y consumo. Para correr varios a la vez, cada uno en su carpeta y con otra variable `LUGAR` (0, 1, 2...): si comparten lugar, los clics no llegan.
 
 ## Sin probar
-Disco lleno de verdad, placas Intel (usan el procesador), HDR, 10 bits, videos de más de una hora y rutas de más de 260 caracteres.
+Abrir `Editor.exe` a mano en la pantalla y arrastrarle archivos desde el Explorador; pegar el resultado en Discord o WhatsApp; placas AMD e Intel, HDR y 10 bits; escalado distinto de 100 %; disco lleno; videos de más de una hora; rutas de más de 260 caracteres; guardar con un juego abierto.
