@@ -149,8 +149,8 @@ namespace Editor
             else
             {
                 string f = Path.Combine(dir, "cancelado.mp4"); File.Delete(f);
-                p = Motor.Prepare(new[] { new Part(A, 0, A.Duration) }, new Options { MaxBytes = 10000000 });
-                var stop = new CancellationTokenSource(); stop.CancelAfter(700);
+                p = Motor.Prepare(new[] { new Part(A, 0, A.Duration) }, new Options { MaxBytes = 10000000, Exact = true });
+                var stop = new CancellationTokenSource(); stop.CancelAfter(150);
                 bool cancelled = false;
                 try { Motor.Run(p, f, x => { }, stop.Token); } catch (OperationCanceledException) { cancelled = true; }
                 Check(cancelled && !File.Exists(f) && Directory.GetFiles(dir, "~*").Length == 0, "al cancelar no queda nada");

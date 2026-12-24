@@ -16,6 +16,7 @@ namespace Editor
     struct Frame
     {
         public double Time, Decode; // segundos desde el principio del archivo
+        public int Bytes;           // lo que pesa en el archivo
         public bool Key;            // se puede empezar aqui sin volver a codificar
         public bool Hidden;         // el archivo lo trae pero dice que no se vea: pasa en los videos cortados sin volver a codificar
     }
@@ -70,7 +71,7 @@ namespace Editor
                     string x = f[i].Trim();
                     if (x.StartsWith("F=0x")) flags = Convert.ToInt32(x.Substring(4), 16);
                 }
-                frames.Add(new Frame { Decode = Num(f[1]) * tb, Time = Num(f[2]) * tb, Key = (flags & 1) != 0, Hidden = (flags & 4) != 0 });
+                frames.Add(new Frame { Decode = Num(f[1]) * tb, Time = Num(f[2]) * tb, Bytes = (int)Num(f[4]), Key = (flags & 1) != 0, Hidden = (flags & 4) != 0 });
                 stamps.Add(f[2].Trim());
             });
             if (check != null) check.Join();
@@ -231,26 +232,39 @@ namespace Editor
             var plan = new Plan { Options = o };
             foreach (var p in parts) plan.HasAudio |= p.Source.HasAudio;
 
-            if (!o.Exact && !o.Vertical && o.MaxBytes == 0)
+            if (!o.Exact && !o.Vertical)
             {
                 plan.Reason = WhyNotCopy(parts);
-                plan.Copy = plan.Reason == null;
+                if (plan.Reason == null)
+                {
+                    var real = AlignToKeys(parts, plan);
+                    plan.EstimatedBytes = Weight(real, plan.HasAudio);
+                    // Con un maximo, si copiado ya entra no hay nada que achicar.
+                    plan.Copy = o.MaxBytes == 0 || plan.EstimatedBytes < o.MaxBytes * SafeSize;
+                    if (plan.Copy) parts = real; else plan.Added = 0;
+                }
             }
-            if (plan.Copy) parts = AlignToKeys(parts, plan);
             plan.Parts = parts;
             foreach (var p in parts) plan.Seconds += p.Length;
 
             plan.Width = first.ViewWidth; plan.Height = first.ViewHeight; plan.Fps = first.Fps;
             if (o.Vertical) { plan.Width = 1080; plan.Height = 1920; }
-            if (o.MaxBytes > 0) FitSize(plan);
-            else if (plan.Copy)
-            {
-                double bytes = 0;
-                foreach (var p in parts) bytes += new FileInfo(p.Source.Path).Length * p.Length / p.Source.Duration;
-                plan.EstimatedBytes = (long)bytes;
-            }
+            if (!plan.Copy) plan.EstimatedBytes = 0;
+            if (!plan.Copy && o.MaxBytes > 0) FitSize(plan);
             if (!plan.Copy) { plan.Width &= ~1; plan.Height &= ~1; }
             return plan;
+        }
+
+        /// <summary>Lo que va a pesar copiado: los fotogramas de verdad, mas el sonido.</summary>
+        static long Weight(List<Part> parts, bool sound)
+        {
+            double bytes = 0;
+            foreach (var p in parts)
+            {
+                foreach (var f in p.Source.Frames) if (f.Time > p.Start - 1e-4 && f.Time < p.End - 1e-4) bytes += f.Bytes;
+                if (sound) bytes += p.Length * 192000 / 8;
+            }
+            return (long)bytes;
         }
 
         static string WhyNotCopy(List<Part> parts)
@@ -299,8 +313,12 @@ namespace Editor
             double video = total - plan.AudioKbps;
             if (video < 100)
                 throw new EditorException("No entra en ese tamaño: es muy largo. Recortalo más o elegí un tamaño mayor.");
+            // Mas bits que los que trae el original no lo mejoran. Otros formatos comprimen mas que H.264: a esos se les deja margen.
+            double own = 0;
+            foreach (var p in plan.Parts) own += Weight(new List<Part> { p }, false) * (p.Source.Codec == "h264" ? 1 : 2);
+            video = Math.Min(video, Math.Max(100, own * 8 / plan.Seconds / 1000));
             plan.VideoKbps = (int)video;
-            plan.EstimatedBytes = plan.Options.MaxBytes;
+            plan.EstimatedBytes = Math.Min(plan.Options.MaxBytes, (long)((video + plan.AudioKbps) * plan.Seconds * 125));
 
             int w = plan.Width, h = plan.Height, small = Math.Min(w, h);
             // Se prefiere conservar los fotogramas: en un juego se nota mas que bajar la resolucion.
@@ -330,6 +348,8 @@ namespace Editor
         {
             output = System.IO.Path.GetFullPath(output);
             if (File.Exists(output)) throw new EditorException("Ya hay un archivo con ese nombre.");
+            foreach (var p in plan.Parts)
+                if (!File.Exists(p.Source.Path)) throw new EditorException("No encuentro " + System.IO.Path.GetFileName(p.Source.Path) + ": se movió, se borró o se desconectó su disco.");
             string dir = System.IO.Path.GetDirectoryName(output), id = Guid.NewGuid().ToString("N").Substring(0, 8);
             Directory.CreateDirectory(dir);
             CheckSpace(plan, dir);
@@ -342,6 +362,7 @@ namespace Editor
                 else if (plan.Options.MaxBytes > 0) Shrink(plan, tmp, work, progress, cancel);
                 else Ffmpeg.Run(Inputs(plan) + Graph(plan) + Maps(plan) + Encoder.Quality() + Audio(192) + Tail(tmp), plan.Seconds, progress, cancel);
                 cancel.ThrowIfCancellationRequested();
+                if (plan.Options.MaxBytes > 0 && new FileInfo(tmp).Length > plan.Options.MaxBytes) throw new EditorException("Salió un poco más pesado que el máximo. Elegí Exacto para achicarlo.");
                 File.Move(tmp, output); // si en el medio aparecio otro con ese nombre, falla sin pisarlo
             }
             finally
