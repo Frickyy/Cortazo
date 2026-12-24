@@ -506,7 +506,7 @@ namespace Editor
             string log = Ffmpeg.Quote(System.IO.Path.Combine(work, "pasada"));
             double[] done = { 0.35, 0.9, 0.97, 1 }; // el avance al terminar cada paso: si hay que repetir, la barra no vuelve atras
             // Dos pasadas: la primera mide y la segunda reparte los bits. Es lo que mejor clava el tamaño.
-            Func<int, int, string> video = (pass, rate) => " -c:v libx264 -preset medium -profile:v high -b:v " + rate + "k -maxrate " + rate * 2
+            Func<int, int, string> video = (pass, rate) => " -c:v libx264 -preset medium -profile:v high" + Encoder.Plain + " -b:v " + rate + "k -maxrate " + rate * 2
                 + "k -bufsize " + rate * 2 + "k -pass " + pass + " -passlogfile " + log;
             Ffmpeg.Run(Inputs(plan) + Graph(plan) + " -map \"[v]\"" + video(1, kbps) + (plan.HasAudio ? " -map \"[a]\" -c:a pcm_s16le" : "") + " -f null -",
                 plan.Seconds, p => progress(p * done[0]), cancel);
@@ -528,12 +528,17 @@ namespace Editor
     /// <summary>El mejor codificador que de verdad funciona en esta PC. Se prueba una vez, la primera que hace falta.</summary>
     static class Encoder
     {
+        /// <summary>
+        /// Sin fotogramas B. Con ellos el .mp4 necesita una lista de edicion, y Windows no le hace caso: la imagen se veria hasta 45 ms
+        /// despues que el sonido. Sacarlos cuesta poco: hasta 8 % de tamaño o, con tamaño fijo, un punto de VMAF.
+        /// </summary>
+        public const string Plain = " -bf 0";
         static string chosen;
         static readonly string[] Options =
         {
-            " -c:v h264_nvenc -preset p5 -tune hq -rc vbr -cq 19 -b:v 0 -profile:v high",
-            " -c:v h264_amf -usage transcoding -quality quality -rc cqp -qp_i 19 -qp_p 21 -profile:v high",
-            " -c:v libx264 -preset veryfast -crf 18 -profile:v high"
+            " -c:v h264_nvenc -preset p5 -tune hq -rc vbr -cq 19 -b:v 0 -profile:v high" + Plain,
+            " -c:v h264_amf -usage transcoding -quality quality -rc cqp -qp_i 19 -qp_p 21 -profile:v high" + Plain,
+            " -c:v libx264 -preset veryfast -crf 18 -profile:v high" + Plain
         };
         public static string Quality()
         {

@@ -64,6 +64,7 @@ namespace Editor
             Check(!back, name + ": el avance no retrocede");
             Check(!plan.HasAudio || Math.Abs(AudioSeconds(f) - plan.Seconds) < 0.05, name + ": el sonido dura igual que la imagen");
             Check(Errors(f) == "", name + ": se decodifica sin errores");
+            Check(plan.Copy || !s.Reordered, name + ": lo recodificado sale sin fotogramas B, para los reproductores que ignoran la lista de edicion");
             return s;
         }
         /// <summary>Los momentos en que algo pasa de un limite, con lo que escribe un filtro de ffmpeg.</summary>
