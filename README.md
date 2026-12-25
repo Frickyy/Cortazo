@@ -2,7 +2,7 @@
 
 Editor simple para clips de juegos en Windows 10 y 11 de 64 bits: recortar, sacar partes del medio, unir, achicar para un chat y pasar a vertical. Los originales no se tocan: siempre guarda en un archivo nuevo.
 
-Necesita [ffmpeg](https://ffmpeg.org), el mismo que usa Clipeo. Si no lo tenés: `winget install Gyan.FFmpeg`, o copiá `ffmpeg.exe` en la carpeta del programa.
+Necesita [ffmpeg](https://ffmpeg.org), el mismo que usa Clipeo. Si no lo tenés, abrí PowerShell, escribí `winget install Gyan.FFmpeg` y volvé a abrir el editor. También podés copiar `ffmpeg.exe` en la carpeta del programa.
 
 ## Usar
 
@@ -27,7 +27,14 @@ Lo naranja se guarda; lo gris y bajito, no, pero se puede recuperar. El dibujo e
 | ↑, ↓ y M | Volumen de la vista previa |
 | Ctrl + O y Ctrl + S | Abrir y guardar |
 
-Los videos HEVC, AV1 y VP9 se pueden cortar, pero para verlos Windows necesita su extensión de Microsoft Store.
+## Si algo no anda
+
+- **Al instante está apagado.** Con ese video, esa forma o ese peso hay que volver a codificar. El panel dice por qué.
+- **No se ve la imagen.** Windows no puede mostrar ese tipo de archivo (`.flv` o `.gif`, por ejemplo). Igual se puede cortar y guardar, guiándote por el sonido y los tiempos.
+- **HEVC, AV1 y VP9 van a los saltos.** Si a Windows le falta el decodificador, la imagen la prepara ffmpeg: gasta más y tarda cerca de medio segundo en cada salto. Lo que se guarda sale igual de bien.
+- **En un `.avi` la imagen no coincide justo.** En algunos, Windows la muestra corrida unos fotogramas. Lo guardado sigue los tiempos del marcador.
+- **Tarda en abrir.** Lee el archivo entero: con uno de varios GB depende del disco.
+- **No deja guardar en esa carpeta.** Elegí otra con **Cambiar**.
 
 ## Compilar
 

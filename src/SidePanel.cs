@@ -23,6 +23,7 @@ namespace Editor
         readonly Meter meter = new Meter { Visible = false };
         readonly ToolTip tips;
         bool isVertical, isExact, saving, done, ready;
+        bool copies = true; // asi como esta, se podria guardar al instante
         string aside; // un aviso que llego mientras se guardaba otra cosa
 
         static Label Text_(string text)
@@ -46,6 +47,7 @@ namespace Editor
             tips.SetToolTip(vertical, "Para el celular: se ve solo una parte, la que elijas arrastrando la imagen");
             tips.SetToolTip(quick, "No vuelve a codificar: tarda muy poco y no pierde calidad, pero solo puede empezar en ciertos fotogramas");
             tips.SetToolTip(exact, "Vuelve a codificar: tarda más y corta justo donde marcaste");
+            tips.SetToolTip(chat, "Lo que acepta Discord gratis"); tips.SetToolTip(phone, "Lo que acepta WhatsApp");
             tips.SetToolTip(save, "Guardar en un archivo nuevo (Ctrl + S). El original no se toca");
             tips.SetToolTip(copy, "Copia el archivo: pegalo en un chat o en una carpeta con Ctrl + V");
             tips.SetToolTip(watch, "Abrirlo con tu reproductor");
@@ -79,7 +81,7 @@ namespace Editor
         void Choose() { Mark(); if (Changed != null) Changed(); }
         void Mark()
         {
-            bool forced = isVertical; // siempre hay que volver a codificar, y entonces el corte ya es exacto
+            bool forced = isVertical || !copies; // hay que volver a codificar si o si, y entonces el corte ya es exacto
             normal.Selected = !isVertical; vertical.Selected = isVertical;
             free.Selected = size.Value == 0; chat.Selected = size.Value == 20; phone.Selected = size.Value == 64;
             size.Marked = size.Value > 0 && size.Value != 20 && size.Value != 64;
@@ -90,7 +92,10 @@ namespace Editor
         // ---- Lo que se muestra ----
         void Say(string head, Color color, string text)
         {
-            title.Text = head; title.ForeColor = color; detail.Text = text;
+            title.Text = head; title.ForeColor = color;
+            if (detail.Text == text) return;
+            detail.Text = text;
+            tips.SetToolTip(detail, text); // con la ventana chica puede no entrar todo
         }
         void Arrange()
         {
@@ -114,6 +119,7 @@ namespace Editor
         public void ShowPlan(Plan plan, string error, string file, bool whole)
         {
             done = false; ready = plan != null;
+            copies = plan == null || plan.CanCopy;
             name.Text = file == null ? "" : Path.GetFileName(file);
             tips.SetToolTip(name, file);
             if (saving) return; // al terminar se muestra como salio
@@ -183,25 +189,29 @@ namespace Editor
             base.OnLayout(e);
             int m = S(16), w = Width - 2 * m, gap = S(6), h = S(32), half = (w - gap) / 2;
             if (w < 10) return;
-            shapeTitle.SetBounds(m - S(3), S(12), w, S(20));
-            normal.SetBounds(m, S(34), half, h); vertical.SetBounds(m + half + gap, S(34), w - half - gap, h);
-            sizeTitle.SetBounds(m - S(3), S(80), w, S(20));
+            // Con poco alto se juntan los renglones: lo que va a salir tiene que poder leerse.
+            bool tight = Height < S(480);
+            int shapeTop = S(tight ? 6 : 12), sizeTop = S(tight ? 64 : 80), cutTop = S(tight ? 122 : 168), sayTop = S(tight ? 182 : 240), down = S(tight ? 20 : 22);
+            sizeHint.Visible = !tight;
+            shapeTitle.SetBounds(m - S(3), shapeTop, w, S(20));
+            normal.SetBounds(m, shapeTop + down, half, h); vertical.SetBounds(m + half + gap, shapeTop + down, w - half - gap, h);
+            sizeTitle.SetBounds(m - S(3), sizeTop, w, S(20));
             int wide = S(80), small = (w - wide - 3 * gap) / 3;
-            free.SetBounds(m, S(102), wide, h);
-            chat.SetBounds(m + wide + gap, S(102), small, h);
-            phone.SetBounds(chat.Right + gap, S(102), small, h);
-            size.SetBounds(phone.Right + gap, S(102), m + w - phone.Right - gap, h);
+            free.SetBounds(m, sizeTop + down, wide, h);
+            chat.SetBounds(m + wide + gap, sizeTop + down, small, h);
+            phone.SetBounds(chat.Right + gap, sizeTop + down, small, h);
+            size.SetBounds(phone.Right + gap, sizeTop + down, m + w - phone.Right - gap, h);
             sizeHint.SetBounds(m - S(3), S(138), w + S(6), S(18));
-            cutTitle.SetBounds(m - S(3), S(168), w, S(20));
-            quick.SetBounds(m, S(190), half, h); exact.SetBounds(m + half + gap, S(190), w - half - gap, h);
+            cutTitle.SetBounds(m - S(3), cutTop, w, S(20));
+            quick.SetBounds(m, cutTop + down, half, h); exact.SetBounds(m + half + gap, cutTop + down, w - half - gap, h);
 
             int foot = Height - m - S(42);
             save.SetBounds(m, foot, w, S(42)); cancel.SetBounds(m, foot, w, S(42));
             meter.SetBounds(m, foot - S(20), w, S(8));
             rename.SetBounds(m + w - S(70), foot - S(36), S(70), S(26));
             name.SetBounds(m - S(3), foot - S(36), w - S(72), S(26));
-            title.SetBounds(m - S(3), S(240), w + S(6), S(22));
-            int top = S(264), end = done && !saving ? top + S(detail.Text.Contains("\n") ? 74 : 38) : foot - S(42), third = (w - 2 * gap) / 3; // el nombre de un archivo entra en dos renglones
+            title.SetBounds(m - S(3), sayTop, w + S(6), S(22));
+            int top = sayTop + down + S(tight ? 0 : 2), end = done && !saving ? top + S(detail.Text.Contains("\n") ? 74 : 38) : foot - S(42), third = (w - 2 * gap) / 3; // el nombre de un archivo entra en dos renglones
             detail.SetBounds(m - S(3), top, w + S(6), Math.Max(S(18), end - top));
             watch.SetBounds(m, end + S(4), third, h); copy.SetBounds(m + third + gap, end + S(4), third, h); reveal.SetBounds(m + 2 * (third + gap), end + S(4), w - 2 * (third + gap), h);
         }

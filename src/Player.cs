@@ -197,7 +197,7 @@ namespace Editor
                     seek = false;
                     engine.Position = at + shift + Nudge / source.Fps;
                     double x = engine.Position - shift;
-                    if (at - x > 0.5 / source.Fps) at = source.Frames[source.FrameAt(x)].Time; // Windows dice que el archivo termina antes: se muestra la verdad
+                    if (at - x > 0.5 / source.Fps) { at = source.Frames[source.FrameAt(x)].Time; Raise(Moved); } // Windows dice que el archivo termina antes: se muestra la verdad
                 }
                 if (show && !engine.Seeking) { show = false; Place(); }
                 if (playing && !started) { started = true; engine.Play(); }

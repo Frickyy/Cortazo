@@ -36,16 +36,19 @@ namespace Editor
         public int ViewWidth { get { return Rotation % 180 == 0 ? Width : Height; } }
         public int ViewHeight { get { return Rotation % 180 == 0 ? Height : Width; } }
 
-        public static Source Open(string path)
+        /// <param name="progress">Cuanto se leyo, de 0 a 1: con un video de varios GB puede tardar.</param>
+        public static Source Open(string path, Action<double> progress = null)
         {
-            if (!File.Exists(path)) throw new EditorException("No encuentro ese archivo.");
             path = System.IO.Path.GetFullPath(path);
+            if (path.StartsWith(@"\\?\") && !path.StartsWith(@"\\?\UNC\")) path = path.Substring(4); // ese prefijo lo pone cada uno cuando le hace falta
+            long size = Readable(path), read = 0;
             var s = new Source { Path = path };
             var frames = new List<Frame>();
             var stamps = new List<string>(); // el tiempo de cada uno, tal como lo escribe ffmpeg
             HashSet<string> fresh = null;
             Thread check = null;
             double tb = 0;
+            bool untimed = false; // en un .avi con fotogramas B no esta escrito cuando se ve cada uno
             string log = Ffmpeg.Read("-hide_banner -nostdin -i " + Ffmpeg.Quote(path) + " -map 0:V:0 -c copy -f framecrc -", line =>
             {
                 if (line.StartsWith("#"))
@@ -71,19 +74,29 @@ namespace Editor
                     string x = f[i].Trim();
                     if (x.StartsWith("F=0x")) flags = Convert.ToInt32(x.Substring(4), 16);
                 }
+                untimed |= f[2].Trim() == NoTime;
                 frames.Add(new Frame { Decode = Num(f[1]) * tb, Time = Num(f[2]) * tb, Bytes = (int)Num(f[4]), Key = (flags & 1) != 0, Hidden = (flags & 4) != 0 });
                 stamps.Add(f[2].Trim());
+                if (progress != null && (read += (long)Num(f[4])) <= size) progress(read / (double)size);
             });
             if (check != null) check.Join();
-            if (frames.Count == 0) throw new EditorException("Ese archivo no tiene video, o está dañado.");
+            if (frames.Count == 0) throw new EditorException(Ffmpeg.Unfit(log) ?? "Ese archivo no tiene video, o está dañado.");
+            if (frames.Count == 1 && Vistazo.Folder.IsPhoto(path)) throw new EditorException("Eso es una imagen, no un video.");
+            // Se ven en otro orden pero al mismo ritmo: sirven los tiempos con que estan guardados.
+            if (untimed) for (int i = 0; i < frames.Count; i++) { var f = frames[i]; f.Time = f.Decode; frames[i] = f; }
 
             var m = Regex.Match(log, @"Duration: [^,]+, start: (-?[\d.]+)");
             if (m.Success) s.Start = Num(m.Groups[1].Value);
             s.Seekable = Regex.IsMatch(log, @"Input #0, (mov|matroska)");
             // En un .ts, ffmpeg cuenta distinto segun que pistas se usan: se pregunta que tiempo tiene escrito el primer fotograma.
             double first = frames[0].Time;
-            if (!s.Seekable) Ffmpeg.Read("-hide_banner -nostdin -copyts -i " + Ffmpeg.Quote(path) + " -map 0:V:0 -c copy -frames:v 1 -f framecrc -",
-                line => { var f = line.Split(','); if (!line.StartsWith("#") && f.Length > 2) s.Start = Num(f[2]) * tb - first; });
+            // Si no esta escrito, hay que decodificarlo para saber cual le pone.
+            if (!s.Seekable) Ffmpeg.Read("-hide_banner -nostdin -copyts -i " + Ffmpeg.Quote(path) + " -map 0:V:0 " + (untimed ? "-fps_mode passthrough" : "-c copy") + " -frames:v 1 -f framecrc -", line =>
+            {
+                var f = line.Split(',');
+                if (line.StartsWith("#tb 0")) { var p = line.Substring(line.IndexOf(": ", StringComparison.Ordinal) + 2).Split('/'); tb = Num(p[0]) / Num(p[1]); }
+                else if (!line.StartsWith("#") && f.Length > 2 && f[2].Trim() != NoTime) s.Start = Num(f[2]) * tb - first;
+            });
             s.HasAudio = Regex.IsMatch(log, @"Stream #0:\d+.*: Audio: (?!none)");
             m = Regex.Match(log, @"display ?matrix: rotation of (-?[\d.]+)", RegexOptions.IgnoreCase);
             if (m.Success) s.Rotation = (((int)Math.Round(-Num(m.Groups[1].Value)) % 360) + 360) % 360;
@@ -121,6 +134,27 @@ namespace Editor
             foreach (var f in s.Frames) if (f.Key) keys.Add(f.Time);
             s.Keys = keys.ToArray();
             return s;
+        }
+
+        const string NoTime = "-9223372036854775808"; // como escribe ffmpeg un tiempo que no se sabe
+
+        /// <summary>Lo que ocupa. Si no se puede leer, dice por que.</summary>
+        static long Readable(string path)
+        {
+            string real = Vistazo.Folder.Reach(path);
+            if (Directory.Exists(real)) throw new EditorException("Eso es una carpeta. Abrí los videos que tiene adentro.");
+            try
+            {
+                using (var f = new FileStream(real, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (f.Length == 0) throw new EditorException("Ese archivo está vacío.");
+                    return f.Length;
+                }
+            }
+            catch (FileNotFoundException) { throw new EditorException("No encuentro ese archivo."); }
+            catch (DirectoryNotFoundException) { throw new EditorException("No encuentro ese archivo."); }
+            catch (UnauthorizedAccessException) { throw new EditorException("Windows no da permiso para leer ese archivo."); }
+            catch (IOException e) { throw new EditorException("No se puede leer ese archivo: " + e.Message); } // lo usa otro programa, fallo el disco...
         }
 
         /// <summary>
@@ -204,6 +238,7 @@ namespace Editor
         public List<Part> Parts = new List<Part>(); // los tramos reales, despues de ajustar
         public Options Options;
         public bool Copy;            // la imagen se copia sin tocarla
+        public bool CanCopy;         // se podria copiar, aunque se haya elegido Exacto
         public string Reason;        // por que no se puede copiar, si se queria
         public int Width, Height;
         public double Fps, Seconds, Added; // Added: segundos de mas por empezar en un fotograma clave
@@ -232,15 +267,17 @@ namespace Editor
             var plan = new Plan { Options = o };
             foreach (var p in parts) plan.HasAudio |= p.Source.HasAudio;
 
-            if (!o.Exact && !o.Vertical)
+            if (!o.Vertical)
             {
-                plan.Reason = WhyNotCopy(parts);
-                if (plan.Reason == null)
+                string why = WhyNotCopy(parts);
+                if (!o.Exact) plan.Reason = why;
+                if (why == null)
                 {
                     var real = AlignToKeys(parts, plan);
                     plan.EstimatedBytes = Weight(real, plan.HasAudio);
                     // Con un maximo, si copiado ya entra no hay nada que achicar.
-                    plan.Copy = o.MaxBytes == 0 || plan.EstimatedBytes < o.MaxBytes * SafeSize;
+                    plan.CanCopy = o.MaxBytes == 0 || plan.EstimatedBytes < o.MaxBytes * SafeSize;
+                    plan.Copy = plan.CanCopy && !o.Exact;
                     if (plan.Copy) parts = real; else plan.Added = 0;
                 }
             }
@@ -343,17 +380,41 @@ namespace Editor
 
         static int Even(double v) { return Math.Max(2, (int)Math.Round(v / 2) * 2); }
 
-        /// <summary>Hace el video. Escribe en un archivo aparte y lo renombra solo si salio bien.</summary>
-        public static void Run(Plan plan, string output, Action<double> progress, CancellationToken cancel)
+        /// <summary>El mismo nombre si esta libre; si no, con un numero.</summary>
+        public static string Free(string path)
         {
-            output = System.IO.Path.GetFullPath(output);
-            if (File.Exists(output)) throw new EditorException("Ya hay un archivo con ese nombre.");
+            string f = path, start = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), System.IO.Path.GetFileNameWithoutExtension(path));
+            for (int n = 2; File.Exists(Vistazo.Folder.Reach(f)); n++) f = start + " " + n + System.IO.Path.GetExtension(path);
+            return f;
+        }
+
+        /// <summary>Que se pueda crear ese archivo: mejor saberlo antes que despues de esperar.</summary>
+        static void CheckName(string output)
+        {
+            try { using (new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8, FileOptions.DeleteOnClose)) { } }
+            catch (UnauthorizedAccessException) { throw new EditorException(NoPermission); }
+            catch (PathTooLongException) { throw new EditorException(LongName); }
+            catch (IOException e) { throw new EditorException("No se puede guardar ahí: " + e.Message + " Elegí otro lugar con Cambiar."); }
+        }
+        const string LongName = "El nombre es demasiado largo. Elegí otro con Cambiar.";
+        public const string NoPermission = "Windows no da permiso para guardar en esa carpeta. Elegí otra con Cambiar.";
+
+        /// <summary>Hace el video. Escribe en un archivo aparte y lo renombra solo si salio bien. Devuelve como quedo llamado.</summary>
+        public static string Run(Plan plan, string output, Action<double> progress, CancellationToken cancel)
+        {
+            try { output = System.IO.Path.GetFullPath(output); }
+            catch (PathTooLongException) { throw new EditorException(LongName); }
+            string real = Vistazo.Folder.Reach(output);
+            if (File.Exists(real)) throw new EditorException("Ya hay un archivo con ese nombre.");
             foreach (var p in plan.Parts)
-                if (!File.Exists(p.Source.Path)) throw new EditorException("No encuentro " + System.IO.Path.GetFileName(p.Source.Path) + ": se movió, se borró o se desconectó su disco.");
+                if (!File.Exists(Vistazo.Folder.Reach(p.Source.Path))) throw new EditorException("No encuentro " + System.IO.Path.GetFileName(p.Source.Path) + ": se movió, se borró o se desconectó su disco.");
             string dir = System.IO.Path.GetDirectoryName(output), id = Guid.NewGuid().ToString("N").Substring(0, 8);
-            Directory.CreateDirectory(dir);
+            try { Directory.CreateDirectory(Vistazo.Folder.Reach(dir)); }
+            catch (UnauthorizedAccessException) { throw new EditorException(NoPermission); }
+            catch (IOException) { throw new EditorException("No encuentro la carpeta " + dir + ". Elegí otra con Cambiar."); } // un disco desconectado
+            CheckName(real);
             CheckSpace(plan, dir);
-            string tmp = System.IO.Path.Combine(dir, "~" + id + ".tmp.mp4");
+            string tmp = Vistazo.Folder.Reach(System.IO.Path.Combine(dir, "~" + id + ".tmp.mp4"));
             string work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "editor-" + id);
             Directory.CreateDirectory(work);
             try
@@ -363,7 +424,15 @@ namespace Editor
                 else Ffmpeg.Run(Inputs(plan) + Graph(plan) + Maps(plan) + Encoder.Quality() + Audio(192) + Tail(tmp), plan.Seconds, progress, cancel);
                 cancel.ThrowIfCancellationRequested();
                 if (plan.Options.MaxBytes > 0 && new FileInfo(tmp).Length > plan.Options.MaxBytes) throw new EditorException("Salió un poco más pesado que el máximo. Elegí Exacto para achicarlo.");
-                File.Move(tmp, output); // si en el medio aparecio otro con ese nombre, falla sin pisarlo
+                for (; ; )
+                    try { File.Move(tmp, Vistazo.Folder.Reach(output)); return output; }
+                    catch (IOException)
+                    {
+                        // Mientras se guardaba aparecio otro con ese nombre (otra ventana del editor, por ejemplo): no se pisa ni se pierde lo hecho.
+                        string other = Free(output);
+                        if (other == output) throw;
+                        output = other;
+                    }
             }
             finally
             {
@@ -580,28 +649,62 @@ namespace Editor
 
         public static string Quote(string s) { return "\"" + s + "\""; }
 
-        static Process Start(string args)
+        /// <summary>
+        /// Windows no acepta comandos de mas de 32.767 letras, y con muchas partes y una ruta larga se pasa. Entonces los filtros van en
+        /// un archivo y los videos se nombran desde su carpeta. Solo si hace falta: leer filtros de un archivo pide ffmpeg 7 o mas nuevo.
+        /// </summary>
+        static string Shorten(string args, out string dir, out string file)
         {
+            dir = file = null;
+            if (args.Length < 32000) return args;
+            var graph = Regex.Match(args, "-filter_complex \"([^\"]*)\"");
+            if (graph.Success)
+            {
+                file = System.IO.Path.GetTempFileName();
+                File.WriteAllText(file, graph.Groups[1].Value, new UTF8Encoding(false));
+                args = args.Substring(0, graph.Index) + "-/filter_complex " + Quote(file) + args.Substring(graph.Index + graph.Length);
+            }
+            var last = Regex.Match(args, "-i \"([^\"]*)\"", RegexOptions.RightToLeft); // las ultimas entradas son siempre videos
+            if (last.Success) dir = System.IO.Path.GetDirectoryName(last.Groups[1].Value);
+            while (dir != null && dir.Length > 200) dir = System.IO.Path.GetDirectoryName(dir); // la carpeta de trabajo si tiene limite
+            return dir == null ? args : args.Replace("-i \"" + dir.TrimEnd('\\') + "\\", "-i \".\\");
+        }
+
+        /// <summary>Lo que hay que decir si el problema es el ffmpeg instalado y no el video, o null.</summary>
+        public static string Unfit(string log)
+        {
+            return Regex.IsMatch(log, "Unknown encoder|Unrecognized option|Option not found|No such filter|Unknown bitstream filter|Unknown decoder")
+                ? "El ffmpeg de esta PC es viejo o le faltan partes. Instalá la versión completa: winget install Gyan.FFmpeg" : null;
+        }
+
+        static Process Start(string args, out string file)
+        {
+            file = null;
             if (Path == null) throw new EditorException("Falta ffmpeg. Instalalo o copiá ffmpeg.exe junto al programa.");
+            string dir;
+            args = Shorten(args, out dir, out file);
             var p = new Process
             {
                 StartInfo = new ProcessStartInfo(Path, args)
                 {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                    UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir ?? "", RedirectStandardOutput = true, RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
                 }
             };
-            p.Start();
+            try { p.Start(); } catch (Exception) { Forget(file); throw; }
             // Clipeo o un juego pueden estar corriendo: que exportar no les saque procesador.
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { } // ya termino
             Job.Add(p);
             return p;
         }
 
+        static void Forget(string file) { if (file != null) try { File.Delete(file); } catch (Exception) { } }
+
         /// <summary>Entrega cada linea de la salida y devuelve los mensajes de ffmpeg.</summary>
         public static string Read(string args, Action<string> line)
         {
-            using (var p = Start(args))
+            string file;
+            using (var p = Start(args, out file))
             {
                 var log = new StringBuilder();
                 p.ErrorDataReceived += (s, e) => { if (e.Data != null && log.Length < 20000) lock (log) log.AppendLine(e.Data); };
@@ -609,6 +712,7 @@ namespace Editor
                 string l;
                 while ((l = p.StandardOutput.ReadLine()) != null) line(l);
                 p.WaitForExit();
+                Forget(file);
                 lock (log) return log.ToString();
             }
         }
@@ -616,7 +720,8 @@ namespace Editor
         public static void Run(string args, double seconds, Action<double> progress, CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
-            using (var p = Start("-hide_banner -loglevel error -nostdin -progress pipe:1" + args))
+            string file;
+            using (var p = Start("-hide_banner -loglevel error -nostdin -progress pipe:1" + args, out file))
             using (cancel.Register(() => { try { p.Kill(); } catch (Exception) { } }))
             {
                 var log = new StringBuilder();
@@ -630,13 +735,16 @@ namespace Editor
                         progress(Math.Min(1, us / 1e6 / seconds));
                 }
                 p.WaitForExit();
+                Forget(file);
                 cancel.ThrowIfCancellationRequested();
                 if (p.ExitCode != 0)
                 {
                     string err; lock (log) err = log.ToString().Trim();
-                    if (err.Contains("No space left")) throw new EditorException("Se llenó el disco.");
-                    int nl = err.IndexOf('\n');
-                    throw new EditorException("ffmpeg no pudo: " + (nl < 0 ? err : err.Substring(0, nl).Trim()));
+                    if (err.Contains("No space left")) throw new EditorException("Se llenó el disco. Hacé lugar o elegí otra carpeta con Cambiar.");
+                    if (err.Contains("Permission denied")) throw new EditorException(Motor.NoPermission);
+                    if (Unfit(err) != null) throw new EditorException(Unfit(err));
+                    if (err == "") throw new EditorException("ffmpeg falló sin decir por qué. Probá de nuevo; si sigue, volvé a instalarlo.");
+                    throw new EditorException("ffmpeg no pudo: " + Regex.Replace(err.Split('\n')[0], @"^(\[[^\]]*\] )+", "").Trim());
                 }
             }
         }

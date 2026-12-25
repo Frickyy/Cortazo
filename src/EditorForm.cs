@@ -197,7 +197,7 @@ namespace Editor
         {
             base.OnLayout(e);
             if (side == null || WindowState == FormWindowState.Minimized) return;
-            int w = ClientSize.Width, h = ClientSize.Height, b = S(ToolsHeight), sw = S(SideWidth);
+            int w = ClientSize.Width, h = ClientSize.Height, b = S(h < S(560) ? ToolsHeight - 32 : ToolsHeight), sw = S(SideWidth); // en una pantalla chica con letra grande
             stage.SetBounds(0, 0, w - sw, h - b);
             side.SetBounds(w - sw, 0, sw, h - b);
             tools.SetBounds(0, h - b, w, b);
@@ -271,7 +271,17 @@ namespace Editor
                 var list = new List<Source>();
                 string error = null;
                 foreach (string f in files)
-                    try { list.Add(Source.Open(f)); }
+                    try
+                    {
+                        int told = 0;
+                        list.Add(Source.Open(f, x =>
+                        {
+                            int now = (int)(x * 100);
+                            if (now == told) return;
+                            told = now;
+                            ui.Post(delegate { if (v == opening && loading && !IsDisposed) ShowOpening(now); }, null);
+                        }));
+                    }
                     catch (EditorException e) { error = Named(files, f) + e.Message; }
                     catch (Exception e) { error = Named(files, f) + "No se pudo abrir: " + e.Message; }
                 ui.Post(delegate { if (v == opening && !IsDisposed) Opened(list, error, adding); }, null);
@@ -299,6 +309,12 @@ namespace Editor
             }
             RefreshState();
             if (error != null && !project.Empty) side.ShowError(error, false);
+        }
+        /// <summary>Con un video de varios GB, abrir tarda lo que tarde el disco en leerlo.</summary>
+        void ShowOpening(int percent)
+        {
+            Text = "Abriendo… " + percent + " % - Editor";
+            if (project.Empty) hint.Text = "Abriendo… " + percent + " %";
         }
         /// <summary>Llega desde el hilo que lee el sonido.</summary>
         void Redraw() { ui.Post(delegate { if (!IsDisposed) timeline.Invalidate(); }, null); }
@@ -410,7 +426,7 @@ namespace Editor
             undo.Enabled = project.CanUndo; redo.Enabled = project.CanRedo;
             add.Visible = any;
             string say = loading && !any ? "Abriendo…" : any ? player.Error : trouble != null ? trouble + "\n\nHacé clic para elegir otro" : Editor.Ffmpeg.Path == null
-                ? "Falta ffmpeg, el programa que corta y guarda los videos.\nInstalalo o copiá ffmpeg.exe en la carpeta de este programa." : Welcome;
+                ? "Falta ffmpeg, el programa que corta y guarda los videos.\n\nEn una terminal: winget install Gyan.FFmpeg\nDespués, cerrá el editor y abrilo de nuevo." : Welcome;
             hint.Text = say; hint.Visible = say != null;
             screen.Visible = any && player.Error == null;
             var sources = project.Sources();
@@ -445,8 +461,9 @@ namespace Editor
             if (tags.Count == 0) tags.Add(plan.Parts.Any(p => p.Source != plan.Parts[0].Source) ? "unido" : "recortado");
             for (int n = 1; ; n++)
             {
-                string f = Path.Combine(Path.GetDirectoryName(first), name + " (" + string.Join(", ", tags) + (n > 1 ? " " + n : "") + ").mp4");
-                if (!File.Exists(f)) return f;
+                string end = " (" + string.Join(", ", tags) + (n > 1 ? " " + n : "") + ").mp4";
+                string f = Path.Combine(Path.GetDirectoryName(first), name.Substring(0, Math.Min(name.Length, 255 - end.Length)).TrimEnd() + end); // Windows no admite nombres de mas de 255 letras
+                if (!File.Exists(Folder.Reach(f))) return f;
             }
         }
 
@@ -457,7 +474,7 @@ namespace Editor
             using (var d = new SaveFileDialog { Title = "Guardar como", Filter = "Video MP4|*.mp4", DefaultExt = "mp4", FileName = Path.GetFileName(f), InitialDirectory = Path.GetDirectoryName(f), OverwritePrompt = false })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                if (File.Exists(d.FileName)) { side.ShowError("Ya hay un archivo con ese nombre. Elegí otro: no se pisa ninguno.", false); return; }
+                if (File.Exists(Folder.Reach(d.FileName))) { side.ShowError("Ya hay un archivo con ese nombre. Elegí otro: no se pisa ninguno.", false); return; }
                 chosen = d.FileName;
             }
             RefreshPlan();
@@ -477,7 +494,7 @@ namespace Editor
             {
                 string error = null;
                 SetThreadExecutionState(0x80000001); // que la PC no se suspenda a la mitad
-                try { Motor.Run(job, file, p => progress = (float)p, cancel); }
+                try { file = Motor.Run(job, file, p => progress = (float)p, cancel); }
                 catch (OperationCanceledException) { error = ""; }
                 catch (EditorException e) { error = e.Message; }
                 catch (Exception e) { error = "No se pudo guardar: " + e.Message; }
@@ -495,7 +512,7 @@ namespace Editor
             if (error != null) { side.ShowError(error, true); return; }
             chosen = null; saved = file;
             RefreshPlan(); // el nombre que sigue
-            side.ShowDone(file, new FileInfo(file).Length);
+            side.ShowDone(file, new FileInfo(Folder.Reach(file)).Length);
         }
 
         void Launch(string file, string args)

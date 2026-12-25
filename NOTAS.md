@@ -16,13 +16,20 @@
 - Los −21,4 ms que se miden con el motor 1.5 son el arranque del AAC. Los clips de Clipeo tienen lo mismo.
 - `Player` apunta un 30 % adentro del fotograma: en `.mkv` los tiempos vienen redondeados a milisegundos.
 - La onda se lee con Windows y no con ffmpeg. ffmpeg corre un instante al abrir (la lista de fotogramas) y después solo al guardar.
+- En un `.avi` con fotogramas B no está escrito cuándo se ve cada uno: se usan los tiempos con que están guardados (`untimed`). La vista previa de Windows en esos archivos no es exacta; lo guardado, sí.
+- Windows no acepta comandos de más de 32.767 letras. Con muchas partes y una ruta normal se pasaba: `Ffmpeg.Shorten` manda los filtros en un archivo. Eso pide ffmpeg 7 o más nuevo, y solo se usa si hace falta.
+- `Source.Path` va sin el prefijo de rutas largas, porque ffmpeg lo pone solo. Para .NET, `Folder.Reach`.
+- `Plan.CanCopy` apaga «Al instante» cuando no se puede.
+- HDR: al recodificar queda en 8 bits con la marca de HDR. No se convierte a colores comunes.
 - Discord gratis: 20 MB desde el 13/8/2026. WhatsApp: su ayuda dice 64 MB, y 100 con buena conexión; se usa 64.
 
 ## Pruebas (`pruebas\`)
 - `crear-videos.sh`: arma los videos de prueba.
 - `Pruebas.cs`: el motor, por grupos (copia, exacto, tamano, raro, sincro).
+- `Raros.cs`: abre cualquier archivo y lo guarda de las cuatro formas.
+- `Falso.cs`: un ffmpeg que falla a propósito, para el grupo `fallos`. Se compila como `falso.exe` al lado de la prueba.
 - `Modelo.cs`: la línea de tiempo con operaciones al azar contra un modelo tonto.
-- `Ventana.cs`: la ventana entera, fuera de la pantalla y con volumen 3. Grupos: capturas, exactitud, saltos, varios, mouse, guardar, revision, azar y consumo. Para correr varios a la vez, cada uno en su carpeta y con otra variable `LUGAR` (0, 1, 2...): si comparten lugar, los clics no llegan.
+- `Ventana.cs`: la ventana entera, fuera de la pantalla y con volumen 3. Grupos: capturas, exactitud, saltos, varios, mouse, guardar, revision, fallos, ver, azar y consumo. En `guardar`, el segundo video tiene que durar más de 80 s; en `revision`, el tercero tiene que ser uno que Windows no muestre (`.flv`). `saltos` pide H.264: con HEVC cada salto tarda medio segundo. Para correr varios a la vez, cada uno en su carpeta y con otra variable `LUGAR` (0, 1, 2...): si comparten lugar, los clics no llegan.
 
 ## Sin probar
-Abrir `Editor.exe` a mano en la pantalla y arrastrarle archivos desde el Explorador; pegar el resultado en Discord o WhatsApp; placas AMD e Intel, HDR y 10 bits; escalado distinto de 100 %; disco lleno; videos de más de una hora; rutas de más de 260 caracteres; guardar con un juego abierto.
+Abrir `Editor.exe` a mano en la pantalla y arrastrarle archivos desde el Explorador; pegar el resultado en Discord o WhatsApp; placas AMD e Intel, los colores de HDR; escalado de Windows distinto de 100 % (simulado a 125, 150 y 200 %); un disco lleno de verdad (simulado); guardar con un juego abierto.

@@ -70,6 +70,7 @@ namespace Editor
         static int Shown()
         {
             object cur = typeof(Vistazo.Engine).GetField("current", All).GetValue(Motor_);
+            if (cur == null) return -1; // no hay ninguno puesto
             double t = ((Vistazo.Frame)cur).Time / 1e7 - G<double>(Pl, "shift");
             return Pl.Source.FrameAt(t);
         }
@@ -342,6 +343,50 @@ namespace Editor
             Open(); typeof(EditorForm).GetMethod("OpenFiles", All).Invoke(f, new object[] { new[] { bad }, false }); Until(() => !G<bool>(f, "loading")); Ok("y sin nada abierto lo dice en el medio", G<Label>(f, "hint").Text.Contains("no tiene video")); Shot("roto");
         }
         static string Hash(string file) { using (var h = System.Security.Cryptography.SHA256.Create()) using (var s = File.OpenRead(file)) return BitConverter.ToString(h.ComputeHash(s)); }
+
+        // ---- Cuando algo falla ----
+        /// <summary>Un video corto. Al lado del programa tiene que estar falso.exe (Falso.cs).</summary>
+        static void fallos(string[] v)
+        {
+            string copy = Path.Combine(dir, "fallos.mp4"); foreach (string old in Directory.GetFiles(dir, "fallos*")) File.Delete(old); File.Copy(v[0], copy);
+            var where = typeof(Ffmpeg).GetField("path", All | BindingFlags.Static); string path = Environment.GetEnvironmentVariable("PATH"), real = Ffmpeg.Path, fake = Path.Combine(Application.StartupPath, "falso.exe");
+            Func<string> says = () => S_("title").Text + " / " + S_("detail").Text;
+            Func<int> left = () => Directory.GetFiles(dir, "~*").Length + Directory.GetFiles(dir, "fallos (*").Length;
+            // Sin ffmpeg.
+            Environment.SetEnvironmentVariable("PATH", "C:\\nada"); where.SetValue(null, null);
+            Open(); Ok("sin ffmpeg lo dice al abrir", G<Label>(f, "hint").Text.Contains("Falta ffmpeg"), G<Label>(f, "hint").Text); Shot("sin-ffmpeg");
+            Files(copy); Ok("y al abrir un video", G<Label>(f, "hint").Text.Contains("Falta ffmpeg"), G<Label>(f, "hint").Text); Shot("sin-ffmpeg-2");
+            Environment.SetEnvironmentVariable("PATH", path); Files(copy); Ok("aparece ffmpeg y anda sin reiniciar", !P.Empty && Still());
+            Click(Tl, X(1), 5); Still(); Key(Keys.I);
+            // Se fue mientras se editaba.
+            Environment.SetEnvironmentVariable("PATH", "C:\\nada"); where.SetValue(null, null); Click(S_("save")); Until(() => G<object>(f, "saving") == null); Ok("sin ffmpeg al guardar, lo dice", says().Contains("Falta ffmpeg"), says()); Environment.SetEnvironmentVariable("PATH", path);
+            // ffmpeg que falla.
+            foreach (string how in new[] { "lleno", "viejo", "mudo" })
+            {
+                Environment.SetEnvironmentVariable("FALSO", how); where.SetValue(null, fake); Click(S_("save")); Until(() => G<object>(f, "saving") == null);
+                Ok(how + ": se explica", S_("title").Text == "No se pudo" && S_("detail").Text.Contains(how == "lleno" ? "Se llenó el disco" : how == "viejo" ? "viejo" : "sin decir por qué"), says()); Ok(how + ": no queda nada a medias", left() == 0); Shot("falla-" + how);
+                Ok(how + ": se puede volver a intentar", S_("save").Enabled && S_("save").Visible);
+            }
+            Environment.SetEnvironmentVariable("FALSO", "colgado"); Click(S_("save")); W(0.7); var sw = Stopwatch.StartNew(); Click(S_("cancel")); Ok("colgado: se puede cancelar", Until(() => G<object>(f, "saving") == null, 3) && sw.ElapsedMilliseconds < 1000 && left() == 0, sw.ElapsedMilliseconds + " ms, quedan " + left());
+            Click(S_("save")); W(0.5); f.Answer = true; f.Close(); Ok("colgado: se puede cerrar", f.IsDisposed && left() == 0); f = null; where.SetValue(null, real);
+            // Lugares donde no se puede.
+            Open(copy); var chosen = typeof(EditorForm).GetField("chosen", All);
+            chosen.SetValue(f, @"C:\Windows\System32\fallos.mp4"); Click(S_("save")); Until(() => G<object>(f, "saving") == null); Ok("carpeta sin permiso", says().Contains("permiso"), says()); Shot("sin-permiso");
+            chosen.SetValue(f, @"Q:\no\fallos.mp4"); Click(S_("save")); Until(() => G<object>(f, "saving") == null); Ok("disco que no esta", says().Contains("No encuentro la carpeta"), says()); chosen.SetValue(f, null);
+            // Aparece otro con el mismo nombre mientras se guarda: no se pierde lo hecho ni se pisa el otro.
+            Click(S_("exact")); Click(S_("save")); W(0.05); string taken = Path.Combine(dir, "fallos (recortado).mp4"); File.WriteAllText(taken, "de otro"); Until(() => G<object>(f, "saving") == null, 40);
+            Ok("aparece otro con ese nombre", File.ReadAllText(taken) == "de otro" && Path.GetFileName(G<string>(f, "saved")) == "fallos (recortado) 2.mp4" && S_("title").Text.StartsWith("Listo"), says());
+            // Cosas que no son un video, con uno abierto.
+            foreach (string[] c in new[] { new[] { dir, "carpeta" }, new[] { v[1], "imagen" }, new[] { Path.Combine(dir, "no-esta.mp4"), "No encuentro" } }) { Files(c[0]); Ok("no es un video: " + c[1], says().Contains(c[1]) && P.Sources().Count == 1, says()); }
+        }
+        static void Files(params string[] list) { typeof(EditorForm).GetMethod("OpenFiles", All).Invoke(f, new object[] { list, false }); Until(() => !G<bool>(f, "loading")); W(0.05); }
+
+        // ---- Mirar ----
+        /// <summary>Una captura de cada video, abierto y en la mitad.</summary>
+        static void ver(string[] v)
+        {
+            foreach (string x in v) { if (f != null) { f.Close(); W(0.1); } f = new Quiet(new[] { x }, new Size(1180, 720)); f.Show(); Until(() => !P.Empty); W(0.8); Click(Tl, X(P.Length / 2), 5); W(1); Shot("ver-" + Path.GetFileName(x)); Console.WriteLine("     " + Path.GetFileName(x) + ": " + (Pl.Error ?? "se ve") + (Pl.Error == null ? "; marcador " + Pl.Source.FrameAt(Pl.At) + ", motor " + (G<bool>(Pl, "ready") ? Shown().ToString() : "todavia sin imagen") : "")); }
+        }
 
         // ---- Consumo ----
         [DllImport("user32.dll")] static extern bool WaitMessage();
