@@ -6,7 +6,9 @@ Necesita [ffmpeg](https://ffmpeg.org), el mismo que usa Clipeo. Si no lo tenés,
 
 ## Instalar
 
-Bajá `Cortazo.zip` de la [última versión](https://github.com/Frickyy/Cortazo/releases/latest) y descomprimilo en una carpeta propia, por ejemplo `C:\Cortazo`. Como el programa no está firmado, la primera vez Windows puede mostrar un aviso: **Más información** → **Ejecutar de todas formas**.
+Bajá [Cortazo-Instalador.exe](https://github.com/Frickyy/Cortazo/releases/latest/download/Cortazo-Instalador.exe) y abrilo. No pide permisos de administrador. Si Windows muestra un aviso azul, es porque no está firmado: **Más información → Ejecutar de todas formas**. Ese mismo instalador también trae [Clipeo](https://github.com/Frickyy/Clipeo) y [Vistazo](https://github.com/Frickyy/Vistazo), por si los querés, y si ya tenés alguno en una versión anterior te ofrece actualizarlo. Después cada uno aparece en Inicio y se desinstala por separado desde **Configuración → Aplicaciones**. Si te falta ffmpeg, ofrece instalarlo.
+
+Si preferís no instalarlo, bajá `Cortazo.zip` de la [última versión](https://github.com/Frickyy/Cortazo/releases/latest) y descomprimilo en una carpeta propia, por ejemplo `C:\Cortazo`. Como el programa no está firmado, la primera vez Windows puede mostrar un aviso: **Más información** → **Ejecutar de todas formas**.
 
 Es una versión temprana. Si algo falla, contalo en [Issues](https://github.com/Frickyy/Cortazo/issues).
 
@@ -49,6 +51,8 @@ powershell -ExecutionPolicy Bypass -File .\compilar.ps1
 ```
 
 No hace falta instalar nada: usa el compilador que ya trae Windows. Deja `Cortazo.exe` en la misma carpeta.
+
+El instalador se arma desde el [repositorio de Clipeo](https://github.com/Frickyy/Clipeo/tree/main/instalador).
 
 ## Licencia
 
