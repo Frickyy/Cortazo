@@ -415,7 +415,7 @@ namespace Editor
             CheckName(real);
             CheckSpace(plan, dir);
             string tmp = Vistazo.Folder.Reach(System.IO.Path.Combine(dir, "~" + id + ".tmp.mp4"));
-            string work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "editor-" + id);
+            string work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cortazo-" + id);
             Directory.CreateDirectory(work);
             try
             {

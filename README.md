@@ -1,4 +1,4 @@
-# Editor (nombre provisorio)
+# Cortazo
 
 Editor simple para clips de juegos en Windows 10 y 11 de 64 bits: recortar, sacar partes del medio, unir, achicar para un chat y pasar a vertical. Los originales no se tocan: siempre guarda en un archivo nuevo.
 
@@ -6,7 +6,7 @@ Necesita [ffmpeg](https://ffmpeg.org), el mismo que usa Clipeo. Si no lo tenés,
 
 ## Usar
 
-1. Arrastrá un video a la ventana, o abrilo con `Editor.exe "ruta"`. Con varios, los une.
+1. Arrastrá un video a la ventana, o abrilo con `Cortazo.exe "ruta"`. Con varios, los une.
 2. Arrastrá los bordes naranjas para recortar las puntas. Para sacar algo del medio: **Cortar** donde empieza, **Cortar** donde termina, elegí esa parte y **Quitar**.
 3. Elegí forma y peso máximo, y **Guardar**. Queda al lado del original.
 

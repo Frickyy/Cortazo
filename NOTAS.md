@@ -1,4 +1,6 @@
-# Editor (nombre provisorio): notas
+# Cortazo: notas
+
+El nombre lo eligió el dueño el 25/12/2026. Por dentro, la carpeta y el `namespace` siguen siendo `editor`.
 
 ## Archivos
 - `Motor.cs`: todo lo de ffmpeg, sin ventana. `Source.Open(ruta)`, `Motor.Prepare(partes, opciones)` (no escribe nada) y `Motor.Run(...)` (fuera del hilo de la ventana).
@@ -32,4 +34,4 @@
 - `Ventana.cs`: la ventana entera, fuera de la pantalla y con volumen 3. Grupos: capturas, exactitud, saltos, varios, mouse, guardar, revision, fallos, ver, azar y consumo. En `guardar`, el segundo video tiene que durar más de 80 s; en `revision`, el tercero tiene que ser uno que Windows no muestre (`.flv`). `saltos` pide H.264: con HEVC cada salto tarda medio segundo. Para correr varios a la vez, cada uno en su carpeta y con otra variable `LUGAR` (0, 1, 2...): si comparten lugar, los clics no llegan.
 
 ## Sin probar
-Abrir `Editor.exe` a mano en la pantalla y arrastrarle archivos desde el Explorador; pegar el resultado en Discord o WhatsApp; placas AMD e Intel, los colores de HDR; escalado de Windows distinto de 100 % (simulado a 125, 150 y 200 %); un disco lleno de verdad (simulado); guardar con un juego abierto.
+Abrir `Cortazo.exe` a mano en la pantalla y arrastrarle archivos desde el Explorador; pegar el resultado en Discord o WhatsApp; placas AMD e Intel, los colores de HDR; escalado de Windows distinto de 100 % (simulado a 125, 150 y 200 %); un disco lleno de verdad (simulado); guardar con un juego abierto.

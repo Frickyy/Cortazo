@@ -11,8 +11,8 @@ using System.Threading;
 using System.Windows.Forms;
 using Vistazo;
 
-[assembly: System.Reflection.AssemblyTitle("Editor")]
-[assembly: System.Reflection.AssemblyProduct("Editor")]
+[assembly: System.Reflection.AssemblyTitle("Cortazo")]
+[assembly: System.Reflection.AssemblyProduct("Cortazo")]
 [assembly: System.Reflection.AssemblyVersion("0.1.0.0")]
 
 namespace Editor
@@ -72,7 +72,7 @@ namespace Editor
 
         public EditorForm(string[] files)
         {
-            Text = "Editor";
+            Text = "Cortazo";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Normal;
             AutoScaleMode = AutoScaleMode.None;
@@ -313,7 +313,7 @@ namespace Editor
         /// <summary>Con un video de varios GB, abrir tarda lo que tarde el disco en leerlo.</summary>
         void ShowOpening(int percent)
         {
-            Text = "Abriendo… " + percent + " % - Editor";
+            Text = "Abriendo… " + percent + " % - Cortazo";
             if (project.Empty) hint.Text = "Abriendo… " + percent + " %";
         }
         /// <summary>Llega desde el hilo que lee el sonido.</summary>
@@ -430,7 +430,7 @@ namespace Editor
             hint.Text = say; hint.Visible = say != null;
             screen.Visible = any && player.Error == null;
             var sources = project.Sources();
-            Text = (loading ? "Abriendo… - " : any ? (sources.Count > 1 ? sources.Count + " videos" : Path.GetFileName(sources[0].Path)) + " - " : "") + "Editor";
+            Text = (loading ? "Abriendo… - " : any ? (sources.Count > 1 ? sources.Count + " videos" : Path.GetFileName(sources[0].Path)) + " - " : "") + "Cortazo";
         }
 
         void ApplyVolume()
@@ -529,7 +529,7 @@ namespace Editor
         /// <summary>Pregunta de si o no. Aparte, para poder probar la ventana sola.</summary>
         protected virtual bool Ask(string text)
         {
-            return MessageBox.Show(this, text, "Editor", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            return MessageBox.Show(this, text, "Cortazo", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -602,14 +602,14 @@ namespace Editor
         }
     }
 
-    /// <summary>Lo que se recuerda de una vez para otra, en editor.ini, junto al programa.</summary>
+    /// <summary>Lo que se recuerda de una vez para otra, en cortazo.ini, junto al programa.</summary>
     class Settings
     {
         public int Volume = 100, MaxMb;
         public bool Muted, Exact, Maximized;
         public Rectangle Window; // sin maximizar; vacia si no se sabe
 
-        static string FilePath { get { return Path.Combine(Application.StartupPath, "editor.ini"); } }
+        static string FilePath { get { return Path.Combine(Application.StartupPath, "cortazo.ini"); } }
 
         public static Settings Load()
         {

@@ -97,7 +97,7 @@ namespace Editor
         static void OpenAt(Size size, params string[] files)
         {
             if (f != null) { f.Close(); W(0.1); }
-            File.WriteAllText(Path.Combine(Application.StartupPath, "editor.ini"), "volumen=3\r\n");
+            File.WriteAllText(Path.Combine(Application.StartupPath, "cortazo.ini"), "volumen=3\r\n");
             f = new Quiet(files, size); f.Show();
             if (files.Length > 0) { Ok("abre " + Path.GetFileName(files[0]), Until(() => !P.Empty) && Still()); }
         }
@@ -332,7 +332,7 @@ namespace Editor
             string c = Save(60); Ok("entra en 20 MB", new FileInfo(c).Length <= 20000000, new FileInfo(c).Length.ToString()); Ok("nombre con el peso", Path.GetFileName(c) == "Ace de prueba (20 MB).mp4", c); Console.WriteLine("     20 MB: " + S_("title").Text);
             // Cerrar en la mitad.
             Click(S_("save")); W(0.8); f.Answer = false; f.Close(); Ok("cerrar pregunta, y decir que no lo deja seguir", f.Asked == 1 && !f.IsDisposed && G<object>(f, "saving") != null); f.Answer = true; sw.Restart(); f.Close(); Ok("decir que si cierra y limpia", f.IsDisposed && Directory.GetFiles(dir, "~*").Length == 0 && sw.ElapsedMilliseconds < 5000, sw.ElapsedMilliseconds + " ms"); f = null;
-            Ok("recuerda el peso elegido", File.ReadAllText(Path.Combine(Application.StartupPath, "editor.ini")).Contains("peso=20"));
+            Ok("recuerda el peso elegido", File.ReadAllText(Path.Combine(Application.StartupPath, "cortazo.ini")).Contains("peso=20"));
             Ok("el original sigue igual", Hash(copy) == hash);
             // Errores.
             Open(v[1]); Click(Tl, X(1), Mid); Still(); Key(Keys.Delete); Ok("quitar sin haber cortado no saca todo: explica", P.Kept == P.Length && S_("title").Text == "Primero partilo" && S_("save").Enabled, S_("title").Text); Shot("consejo");
