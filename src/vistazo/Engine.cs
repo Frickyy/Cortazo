@@ -309,7 +309,7 @@ namespace Vistazo
         }
 
         // ---- Hilo que decodifica ----
-        Reader reader;
+        IVideoSource reader;
         bool Interrupted { get { lock (sync) return quit || opening || seekTo >= 0; } }
 
         void Decode()
@@ -372,16 +372,33 @@ namespace Vistazo
                 lock (sync) if (v == version) { noVideo = true; OnlySound(); }
                 return;
             }
+            NoDecoder missing = null;
             try { reader = new Reader(file, true, canvas.Manager); }
+            catch (NoDecoder e) { missing = e; }
             catch (Exception e)
             {
                 if (Marshal.GetHRForException(e) != Reader.NoStream) throw;
                 lock (sync) if (v == version) { noVideo = true; OnlySound(); }
                 return;
             }
-            Frame f;
-            try { f = Read(); }
-            catch (COMException e) { throw new NoDecoder(e.ErrorCode, reader.Codec); } // Windows decia que podia
+            Frame f = null;
+            if (missing == null)
+                try { f = Read(); }
+                catch (COMException e) { missing = new NoDecoder(e.ErrorCode, reader.Codec); } // Windows decia que podia
+            if (missing != null)
+            {
+                if (reader != null) { reader.Dispose(); reader = null; }
+                Func<bool> stop = delegate { lock (sync) return quit || opening; };
+                reader = FfmpegVideo.Open(file, missing, true, stop); // con ffmpeg, si esta
+                try { f = Read(); }
+                catch (COMException)
+                {
+                    if (!reader.Format.Deep) throw;
+                    reader.Dispose(); reader = null;
+                    reader = FfmpegVideo.Open(file, missing, false, stop);
+                    f = Read();
+                }
+            }
             lock (sync)
             {
                 if (v != version || quit) { if (f != null) f.Free(); return; }
@@ -698,8 +715,7 @@ namespace Vistazo
             lock (sync) quit = true;
             Wake();
             sound.Join();
-            decoder.Join(3000);
-            drawer.Join(3000);
+            if (!decoder.Join(3000) | !drawer.Join(3000)) return; // sigue usando la grafica: soltarla cerraria el programa
             lock (sync) Clear();
             Sweep();
             canvas.Dispose();
