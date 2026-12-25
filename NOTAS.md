@@ -5,7 +5,7 @@ El nombre lo eligió el dueño el 25/12/2026. Por dentro, la carpeta y el `names
 ## Archivos
 - `Motor.cs`: todo lo de ffmpeg, sin ventana. `Source.Open(ruta)`, `Motor.Prepare(partes, opciones)` (no escribe nada) y `Motor.Run(...)` (fuera del hilo de la ventana).
 - `Project.cs`: la línea de tiempo y deshacer, sin ventana. `Player.cs`: traduce esa línea de tiempo al motor de Vistazo. `Timeline.cs`, `SidePanel.cs`, `Wave.cs` y `EditorForm.cs`: lo que se ve.
-- `vistazo\`: copias sin modificar de una rama de Vistazo que el dueño todavía no aprobó; ver `ORIGEN.md`.
+- `vistazo\`: copias sin modificar de Vistazo 1.6; ver `ORIGEN.md`.
 
 ## Lo que hay que saber
 - ffmpeg entra por el tiempo de imagen y sale por el de decodificación. Con fotogramas B no son iguales. Sin `setts`, la imagen copiada arranca 13 a 73 ms después que el sonido.

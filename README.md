@@ -4,6 +4,8 @@ Editor simple para clips de juegos en Windows 10 y 11 de 64 bits: recortar, saca
 
 Necesita [ffmpeg](https://ffmpeg.org), el mismo que usa Clipeo. Si no lo tenés, abrí PowerShell, escribí `winget install Gyan.FFmpeg` y volvé a abrir el editor. También podés copiar `ffmpeg.exe` en la carpeta del programa.
 
+Está en desarrollo: todavía no hay una versión para descargar. Para probarlo hay que [compilarlo](#compilar).
+
 ## Usar
 
 1. Arrastrá un video a la ventana, o abrilo con `Cortazo.exe "ruta"`. Con varios, los une.
@@ -41,3 +43,9 @@ Lo naranja se guarda; lo gris y bajito, no, pero se puede recuperar. El dibujo e
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\compilar.ps1
 ```
+
+No hace falta instalar nada: usa el compilador que ya trae Windows. Deja `Cortazo.exe` en la misma carpeta.
+
+## Licencia
+
+[MIT](LICENSE). El motor de video es el de [Vistazo](https://github.com/Frickyy/Vistazo).
