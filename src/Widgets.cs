@@ -9,27 +9,27 @@ namespace Editor
     /// <summary>Numeros en palabras de todos los dias.</summary>
     static class Words
     {
-        static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-AR");
+        static CultureInfo Culture { get { return CultureInfo.GetCultureInfo(L.T("es-AR", "en-US")); } }
 
         /// <summary>1:05 o, con centesimas, 1:05,30.</summary>
         public static string Time(double s, bool fine)
         {
             long n = (long)Math.Floor(Math.Max(0, s) * 100 + 0.001);
-            string rest = (n / 100 % 60).ToString("00") + (fine ? "," + (n % 100).ToString("00") : "");
+            string rest = (n / 100 % 60).ToString("00") + (fine ? L.T(",", ".") + (n % 100).ToString("00") : "");
             return n >= 360000 ? n / 360000 + ":" + (n / 6000 % 60).ToString("00") + ":" + rest : n / 6000 + ":" + rest;
         }
-        public static string Seconds(double s) { return s.ToString("0.0", Es) + " s"; }
+        public static string Seconds(double s) { return s.ToString("0.0", Culture) + " s"; }
         /// <summary>Cuanto dura: 27,6 s o, desde un minuto, 1:10.</summary>
         public static string Length(double s) { return s < 59.95 ? Seconds(s) : Time(s + 0.5, false); }
         /// <summary>En MB de un millon, como los cuentan los chats.</summary>
         public static string Size(long bytes)
         {
             double mb = bytes / 1e6;
-            return mb >= 1000 ? (mb / 1000).ToString("0.0", Es) + " GB" : mb.ToString(mb < 9.95 ? "0.0" : "0", Es) + " MB";
+            return mb >= 1000 ? (mb / 1000).ToString("0.0", Culture) + " GB" : mb.ToString(mb < 9.95 ? "0.0" : "0", Culture) + " MB";
         }
         public static string Picture(int w, int h, double fps)
         {
-            return (w > h ? h + "p" : w + "×" + h) + " y " + Math.Round(fps) + " fps";
+            return (w > h ? h + "p" : w + "×" + h) + L.T(" y ", ", ") + Math.Round(fps) + " fps";
         }
     }
 
@@ -111,7 +111,7 @@ namespace Editor
         public Meter()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            BackColor = Theme.Card; AccessibleRole = AccessibleRole.ProgressBar; AccessibleName = "Avance";
+            BackColor = Theme.Card; AccessibleRole = AccessibleRole.ProgressBar; AccessibleName = L.T("Avance", "Progress");
         }
         public double Value { get { return value; } set { if ((int)(value * Width) != (int)(this.value * Width)) Invalidate(); this.value = value; } }
         protected override void OnPaint(PaintEventArgs e)

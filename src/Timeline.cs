@@ -42,7 +42,7 @@ namespace Editor
         public Timeline(Project project, Dictionary<Source, Wave> waves)
         {
             this.project = project; this.waves = waves;
-            AccessibleName = "Línea de tiempo"; AccessibleRole = AccessibleRole.Slider;
+            AccessibleName = L.T("Línea de tiempo", "Timeline"); AccessibleRole = AccessibleRole.Slider;
         }
 
         static Color Mix(Color a, Color b, float k)

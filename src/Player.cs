@@ -152,7 +152,7 @@ namespace Editor
                 engine.Open(s.Path);
                 engine.Pause(); // espera en el primer fotograma hasta que se sepa a donde ir
             }
-            catch (Exception) { Close(); Break("La placa de video no puede mostrar la vista previa."); }
+            catch (Exception) { Close(); Break(L.T("La placa de video no puede mostrar la vista previa.", "The graphics card cannot show the preview.")); }
         }
 
         void OnReady()
@@ -174,7 +174,7 @@ namespace Editor
             bool again = ready && unchecked(Environment.TickCount - readyAt) > 3000;
             ready = false;
             if (again) { Open(source); return; }
-            string why = codec != null && NoDecoder.Missing(hr) ? "A Windows le falta el decodificador de " + codec + " para mostrar este video." : "Windows no puede mostrar este video.";
+            string why = codec != null && NoDecoder.Missing(hr) ? L.T("A Windows le falta el decodificador de " + codec + " para mostrar este video.", "Windows does not have the " + codec + " decoder to show this video.") : L.T("Windows no puede mostrar este video.", "Windows cannot show this video.");
             broken[source] = why;
             Break(why);
         }
@@ -183,7 +183,7 @@ namespace Editor
         {
             ready = started = playing = seek = show = false;
             if (engine != null) engine.Pause();
-            Error = why + "\nIgual se puede cortar y guardar, guiándote por el sonido y los tiempos.";
+            Error = why + L.T("\nIgual se puede cortar y guardar, guiándote por el sonido y los tiempos.", "\nYou can still cut and save it, going by the sound and the times.");
             Raise(StateChanged);
         }
 

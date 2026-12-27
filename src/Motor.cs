@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using L = Vistazo.L;
 
 namespace Editor
 {
@@ -80,8 +81,8 @@ namespace Editor
                 if (progress != null && (read += (long)Num(f[4])) <= size) progress(read / (double)size);
             });
             if (check != null) check.Join();
-            if (frames.Count == 0) throw new EditorException(Ffmpeg.Unfit(log) ?? "Ese archivo no tiene video, o está dañado.");
-            if (frames.Count == 1 && Vistazo.Folder.IsPhoto(path)) throw new EditorException("Eso es una imagen, no un video.");
+            if (frames.Count == 0) throw new EditorException(Ffmpeg.Unfit(log) ?? L.T("Ese archivo no tiene video, o está dañado.", "That file has no video, or it is damaged."));
+            if (frames.Count == 1 && Vistazo.Folder.IsPhoto(path)) throw new EditorException(L.T("Eso es una imagen, no un video.", "That is an image, not a video."));
             // Se ven en otro orden pero al mismo ritmo: sirven los tiempos con que estan guardados.
             if (untimed) for (int i = 0; i < frames.Count; i++) { var f = frames[i]; f.Time = f.Decode; frames[i] = f; }
 
@@ -142,19 +143,19 @@ namespace Editor
         static long Readable(string path)
         {
             string real = Vistazo.Folder.Reach(path);
-            if (Directory.Exists(real)) throw new EditorException("Eso es una carpeta. Abrí los videos que tiene adentro.");
+            if (Directory.Exists(real)) throw new EditorException(L.T("Eso es una carpeta. Abrí los videos que tiene adentro.", "That is a folder. Open the videos inside it."));
             try
             {
                 using (var f = new FileStream(real, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
-                    if (f.Length == 0) throw new EditorException("Ese archivo está vacío.");
+                    if (f.Length == 0) throw new EditorException(L.T("Ese archivo está vacío.", "That file is empty."));
                     return f.Length;
                 }
             }
-            catch (FileNotFoundException) { throw new EditorException("No encuentro ese archivo."); }
-            catch (DirectoryNotFoundException) { throw new EditorException("No encuentro ese archivo."); }
-            catch (UnauthorizedAccessException) { throw new EditorException("Windows no da permiso para leer ese archivo."); }
-            catch (IOException e) { throw new EditorException("No se puede leer ese archivo: " + e.Message); } // lo usa otro programa, fallo el disco...
+            catch (FileNotFoundException) { throw new EditorException(L.T("No encuentro ese archivo.", "File not found.")); }
+            catch (DirectoryNotFoundException) { throw new EditorException(L.T("No encuentro ese archivo.", "File not found.")); }
+            catch (UnauthorizedAccessException) { throw new EditorException(L.T("Windows no da permiso para leer ese archivo.", "Windows does not allow reading that file.")); }
+            catch (IOException e) { throw new EditorException(L.T("No se puede leer ese archivo: ", "That file cannot be read: ") + e.Message); } // lo usa otro programa, fallo el disco...
         }
 
         /// <summary>
@@ -260,8 +261,8 @@ namespace Editor
                 double a = p.Source.Snap(p.Start), b = p.Source.Snap(p.End);
                 if (b - a > 1e-4) parts.Add(new Part(p.Source, a, b));
             }
-            if (parts.Count == 0) throw new EditorException("No queda nada para guardar: elegí al menos una parte.");
-            if (parts.Count > MaxParts) throw new EditorException("Son demasiadas partes para un solo video (máximo " + MaxParts + ").");
+            if (parts.Count == 0) throw new EditorException(L.T("No queda nada para guardar: elegí al menos una parte.", "Nothing left to save: keep at least one part."));
+            if (parts.Count > MaxParts) throw new EditorException(L.T("Son demasiadas partes para un solo video (máximo ", "Too many parts for one video (maximum ") + MaxParts + ").");
 
             var first = parts[0].Source;
             var plan = new Plan { Options = o };
@@ -310,14 +311,14 @@ namespace Editor
             foreach (var p in parts)
             {
                 var b = p.Source;
-                if (b.Codec != "h264" && b.Codec != "hevc") return "ese formato de video no se puede copiar a un .mp4 compatible";
-                if (!b.Seekable) return "ese tipo de archivo no permite cortar con precisión sin volver a codificar";
+                if (b.Codec != "h264" && b.Codec != "hevc") return L.T("ese formato de video no se puede copiar a un .mp4 compatible", "that video format cannot be copied to a compatible .mp4");
+                if (!b.Seekable) return L.T("ese tipo de archivo no permite cortar con precisión sin volver a codificar", "that type of file does not allow precise cuts without re-encoding");
                 bool none = b.KeyBefore(p.Start) < 0;
                 // Con fotogramas escondidos y ademas B, ffmpeg entra un fotograma clave antes de lo que se le pide.
-                if (b.Hidden.Length > 0 && (none || b.Reordered)) return "ese video ya venía cortado con otro programa";
-                if (none) return "ese video no tiene puntos donde cortar sin volver a codificar";
+                if (b.Hidden.Length > 0 && (none || b.Reordered)) return L.T("ese video ya venía cortado con otro programa", "that video was already cut with another program");
+                if (none) return L.T("ese video no tiene puntos donde cortar sin volver a codificar", "that video has no points where it can be cut without re-encoding");
                 if (b.Codec != a.Codec || b.Width != a.Width || b.Height != a.Height || b.Extra != a.Extra || b.Rotation != a.Rotation)
-                    return "los videos no se grabaron con la misma configuración";
+                    return L.T("los videos no se grabaron con la misma configuración", "the videos were not recorded with the same settings");
             }
             return null;
         }
@@ -349,7 +350,7 @@ namespace Editor
             plan.AudioKbps = !plan.HasAudio ? 0 : total > 1500 ? 128 : total > 500 ? 96 : 64;
             double video = total - plan.AudioKbps;
             if (video < 100)
-                throw new EditorException("No entra en ese tamaño: es muy largo. Recortalo más o elegí un tamaño mayor.");
+                throw new EditorException(L.T("No entra en ese tamaño: es muy largo. Recortalo más o elegí un tamaño mayor.", "It does not fit in that size: it is too long. Trim it more or pick a larger size."));
             // Mas bits que los que trae el original no lo mejoran. Otros formatos comprimen mas que H.264: a esos se les deja margen.
             double own = 0;
             foreach (var p in plan.Parts) own += Weight(new List<Part> { p }, false) * (p.Source.Codec == "h264" ? 1 : 2);
@@ -394,10 +395,10 @@ namespace Editor
             try { using (new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8, FileOptions.DeleteOnClose)) { } }
             catch (UnauthorizedAccessException) { throw new EditorException(NoPermission); }
             catch (PathTooLongException) { throw new EditorException(LongName); }
-            catch (IOException e) { throw new EditorException("No se puede guardar ahí: " + e.Message + " Elegí otro lugar con Cambiar."); }
+            catch (IOException e) { throw new EditorException(L.T("No se puede guardar ahí: ", "It cannot be saved there: ") + e.Message + L.T(" Elegí otro lugar con Cambiar.", " Pick another place with Change.")); }
         }
-        const string LongName = "El nombre es demasiado largo. Elegí otro con Cambiar.";
-        public const string NoPermission = "Windows no da permiso para guardar en esa carpeta. Elegí otra con Cambiar.";
+        static string LongName { get { return L.T("El nombre es demasiado largo. Elegí otro con Cambiar.", "The name is too long. Pick another with Change."); } }
+        public static string NoPermission { get { return L.T("Windows no da permiso para guardar en esa carpeta. Elegí otra con Cambiar.", "Windows does not allow saving in that folder. Pick another with Change."); } }
 
         /// <summary>Hace el video. Escribe en un archivo aparte y lo renombra solo si salio bien. Devuelve como quedo llamado.</summary>
         public static string Run(Plan plan, string output, Action<double> progress, CancellationToken cancel)
@@ -405,13 +406,13 @@ namespace Editor
             try { output = System.IO.Path.GetFullPath(output); }
             catch (PathTooLongException) { throw new EditorException(LongName); }
             string real = Vistazo.Folder.Reach(output);
-            if (File.Exists(real)) throw new EditorException("Ya hay un archivo con ese nombre.");
+            if (File.Exists(real)) throw new EditorException(L.T("Ya hay un archivo con ese nombre.", "There is already a file with that name."));
             foreach (var p in plan.Parts)
-                if (!File.Exists(Vistazo.Folder.Reach(p.Source.Path))) throw new EditorException("No encuentro " + System.IO.Path.GetFileName(p.Source.Path) + ": se movió, se borró o se desconectó su disco.");
+                if (!File.Exists(Vistazo.Folder.Reach(p.Source.Path))) throw new EditorException(L.T("No encuentro ", "Cannot find ") + System.IO.Path.GetFileName(p.Source.Path) + L.T(": se movió, se borró o se desconectó su disco.", ": it was moved or deleted, or its disk was disconnected."));
             string dir = System.IO.Path.GetDirectoryName(output), id = Guid.NewGuid().ToString("N").Substring(0, 8);
             try { Directory.CreateDirectory(Vistazo.Folder.Reach(dir)); }
             catch (UnauthorizedAccessException) { throw new EditorException(NoPermission); }
-            catch (IOException) { throw new EditorException("No encuentro la carpeta " + dir + ". Elegí otra con Cambiar."); } // un disco desconectado
+            catch (IOException) { throw new EditorException(L.T("No encuentro la carpeta ", "Cannot find the folder ") + dir + L.T(". Elegí otra con Cambiar.", ". Pick another with Change.")); } // un disco desconectado
             CheckName(real);
             CheckSpace(plan, dir);
             string tmp = Vistazo.Folder.Reach(System.IO.Path.Combine(dir, "~" + id + ".tmp.mp4"));
@@ -423,7 +424,7 @@ namespace Editor
                 else if (plan.Options.MaxBytes > 0) Shrink(plan, tmp, work, progress, cancel);
                 else Ffmpeg.Run(Inputs(plan) + Graph(plan) + Maps(plan) + Encoder.Quality() + Audio(192) + Tail(tmp), plan.Seconds, progress, cancel);
                 cancel.ThrowIfCancellationRequested();
-                if (plan.Options.MaxBytes > 0 && new FileInfo(tmp).Length > plan.Options.MaxBytes) throw new EditorException("Salió un poco más pesado que el máximo. Elegí Exacto para achicarlo.");
+                if (plan.Options.MaxBytes > 0 && new FileInfo(tmp).Length > plan.Options.MaxBytes) throw new EditorException(L.T("Salió un poco más pesado que el máximo. Elegí Exacto para achicarlo.", "It came out slightly over the limit. Pick Exact to shrink it."));
                 for (; ; )
                     try { File.Move(tmp, Vistazo.Folder.Reach(output)); return output; }
                     catch (IOException)
@@ -447,7 +448,7 @@ namespace Editor
             if (need == 0) return;
             ulong free, a, b;
             if (GetDiskFreeSpaceExW(dir, out free, out a, out b) && free < (ulong)need + (50UL << 20))
-                throw new EditorException("No hay lugar en el disco: hacen falta unos " + (need >> 20) + " MB.");
+                throw new EditorException(L.T("No hay lugar en el disco: hacen falta unos ", "Not enough disk space: it needs about ") + (need >> 20) + " MB.");
         }
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool GetDiskFreeSpaceExW(string dir, out ulong free, out ulong total, out ulong totalFree);
@@ -585,7 +586,7 @@ namespace Editor
                     plan.Seconds, p => progress(done[attempt] + p * (done[attempt + 1] - done[attempt])), cancel);
                 long size = new FileInfo(tmp).Length;
                 if (size <= plan.Options.MaxBytes) return;
-                if (attempt == 2) throw new EditorException("No pude hacerlo entrar en ese tamaño. Probá con uno un poco mayor.");
+                if (attempt == 2) throw new EditorException(L.T("No pude hacerlo entrar en ese tamaño. Probá con uno un poco mayor.", "It could not be made to fit in that size. Try a slightly larger one."));
                 kbps = (int)(kbps * (double)plan.Options.MaxBytes / size * 0.96);
                 File.Delete(tmp);
             }
@@ -674,13 +675,13 @@ namespace Editor
         public static string Unfit(string log)
         {
             return Regex.IsMatch(log, "Unknown encoder|Unrecognized option|Option not found|No such filter|Unknown bitstream filter|Unknown decoder")
-                ? "El ffmpeg de esta PC es viejo o le faltan partes. Instalá la versión completa: winget install Gyan.FFmpeg" : null;
+                ? L.T("El ffmpeg de esta PC es viejo o le faltan partes. Instalá la versión completa: winget install Gyan.FFmpeg", "The ffmpeg on this PC is old or incomplete. Install the full version: winget install Gyan.FFmpeg") : null;
         }
 
         static Process Start(string args, out string file)
         {
             file = null;
-            if (Path == null) throw new EditorException("Falta ffmpeg. Instalalo o copiá ffmpeg.exe junto al programa.");
+            if (Path == null) throw new EditorException(L.T("Falta ffmpeg. Instalalo o copiá ffmpeg.exe junto al programa.", "ffmpeg is missing. Install it, or copy ffmpeg.exe next to the program."));
             string dir;
             args = Shorten(args, out dir, out file);
             var p = new Process
@@ -740,11 +741,11 @@ namespace Editor
                 if (p.ExitCode != 0)
                 {
                     string err; lock (log) err = log.ToString().Trim();
-                    if (err.Contains("No space left")) throw new EditorException("Se llenó el disco. Hacé lugar o elegí otra carpeta con Cambiar.");
+                    if (err.Contains("No space left")) throw new EditorException(L.T("Se llenó el disco. Hacé lugar o elegí otra carpeta con Cambiar.", "The disk is full. Free some space or pick another folder with Change."));
                     if (err.Contains("Permission denied")) throw new EditorException(Motor.NoPermission);
                     if (Unfit(err) != null) throw new EditorException(Unfit(err));
-                    if (err == "") throw new EditorException("ffmpeg falló sin decir por qué. Probá de nuevo; si sigue, volvé a instalarlo.");
-                    throw new EditorException("ffmpeg no pudo: " + Regex.Replace(err.Split('\n')[0], @"^(\[[^\]]*\] )+", "").Trim());
+                    if (err == "") throw new EditorException(L.T("ffmpeg falló sin decir por qué. Probá de nuevo; si sigue, volvé a instalarlo.", "ffmpeg failed without saying why. Try again; if it keeps happening, reinstall it."));
+                    throw new EditorException(L.T("ffmpeg no pudo: ", "ffmpeg failed: ") + Regex.Replace(err.Split('\n')[0], @"^(\[[^\]]*\] )+", "").Trim());
                 }
             }
         }

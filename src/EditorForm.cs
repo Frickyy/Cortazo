@@ -13,7 +13,7 @@ using Vistazo;
 
 [assembly: System.Reflection.AssemblyTitle("Cortazo")]
 [assembly: System.Reflection.AssemblyProduct("Cortazo")]
-[assembly: System.Reflection.AssemblyVersion("0.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
 
 namespace Editor
 {
@@ -24,6 +24,7 @@ namespace Editor
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            L.Use(Settings.Load().Language); // antes de crear nada que tenga textos
             Application.Run(new EditorForm(args));
         }
     }
@@ -32,18 +33,19 @@ namespace Editor
     class EditorForm : Form
     {
         const string PlayIcon = "\uE768", PauseIcon = "\uE769", SoundIcon = "\uE767", MuteIcon = "\uE74F", UndoIcon = "\uE7A7", RedoIcon = "\uE7A6", AddIcon = "\uE710";
-        const string Welcome = "Arrastrá un video acá, o hacé clic para elegirlo";
+        static string Welcome { get { return L.T("Arrastrá un video acá, o hacé clic para elegirlo", "Drop a video here, or click to pick one"); } }
         const int SideWidth = 300, ToolsHeight = 158;
 
         readonly Panel stage = new Panel { BackColor = Color.Black }, screen = new Panel { BackColor = Color.Black, Visible = false }, tools = new Panel { BackColor = Theme.Card };
         readonly Label hint = new Label { ForeColor = Theme.Dim, BackColor = Color.Black, Font = Theme.Big, TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false, Text = Welcome, Cursor = Cursors.Hand };
         readonly Label clock = new Label { ForeColor = Theme.Text, BackColor = Theme.Card, Font = Theme.Normal, TextAlign = ContentAlignment.MiddleLeft };
-        readonly Btn play = new Btn(PlayIcon, true) { AccessibleName = "Reproducir o pausar" },
-            start = new Btn("Empieza acá"), cut = new Btn("Cortar"), remove = new Btn("Quitar"), end = new Btn("Termina acá"),
-            undo = new Btn(UndoIcon) { AccessibleName = "Deshacer" }, redo = new Btn(RedoIcon) { AccessibleName = "Rehacer" },
-            mute = new Btn(SoundIcon, true) { AccessibleName = "Silenciar" }, open = new Btn("Abrir"), add = new Btn(AddIcon) { AccessibleName = "Agregar otro video al final" };
-        readonly Slider volume = new Slider(Enumerable.Range(1, 100).ToArray()) { AccessibleName = "Volumen de la vista previa" };
+        readonly Btn play = new Btn(PlayIcon, true),
+            start = new Btn(""), cut = new Btn(""), remove = new Btn(""), end = new Btn(""),
+            undo = new Btn(UndoIcon), redo = new Btn(RedoIcon),
+            mute = new Btn(SoundIcon, true), open = new Btn(""), add = new Btn(AddIcon);
+        readonly Slider volume = new Slider(Enumerable.Range(1, 100).ToArray());
         readonly ToolTip tips = new ToolTip();
+        readonly ContextMenuStrip general = new ContextMenuStrip { Renderer = new DarkRenderer(), Font = Theme.Normal };
         readonly System.Windows.Forms.Timer meter = new System.Windows.Forms.Timer { Interval = 100 }; // solo mientras se guarda
         readonly SynchronizationContext ui = SynchronizationContext.Current;
         readonly Settings settings = Settings.Load();
@@ -88,16 +90,8 @@ namespace Editor
             tools.Controls.AddRange(new Control[] { play, clock, start, cut, remove, end, undo, redo, mute, volume, open, timeline, add });
             Controls.Add(stage); Controls.Add(side); Controls.Add(tools);
 
-            tips.SetToolTip(play, "Reproducir o pausar (Espacio). Salta lo que quitaste");
-            tips.SetToolTip(start, "El video empieza en este fotograma (I)");
-            tips.SetToolTip(end, "El video termina en este fotograma (O)");
-            tips.SetToolTip(cut, "Partir en dos acá (C). Después elegí una parte y quitala");
-            tips.SetToolTip(remove, "Quitar la parte donde está el marcador, o recuperarla (Supr)");
-            tips.SetToolTip(undo, "Deshacer (Ctrl + Z)");
-            tips.SetToolTip(redo, "Rehacer (Ctrl + Y)");
-            tips.SetToolTip(mute, "Silenciar la vista previa (M)");
-            tips.SetToolTip(open, "Abrir otro video y empezar de nuevo (Ctrl + O)");
-            tips.SetToolTip(add, "Agregar otro video al final");
+            foreach (var c in new Control[] { hint, stage, screen, side }) c.ContextMenuStrip = general;
+            SetTexts();
 
             play.Click += delegate { player.Toggle(); };
             start.Click += delegate { StartHere(); };
@@ -154,6 +148,45 @@ namespace Editor
             ApplyVolume();
             RefreshState();
             if (files.Length > 0) Shown += delegate { OpenFiles(files, false); };
+        }
+
+        // ---- Idioma ----
+        void SetTexts()
+        {
+            start.Text = L.T("Empieza acá", "Start here"); end.Text = L.T("Termina acá", "End here"); cut.Text = L.T("Cortar", "Cut"); remove.Text = L.T("Quitar", "Remove"); open.Text = L.T("Abrir", "Open");
+            play.AccessibleName = L.T("Reproducir o pausar", "Play or pause"); undo.AccessibleName = L.T("Deshacer", "Undo"); redo.AccessibleName = L.T("Rehacer", "Redo");
+            mute.AccessibleName = L.T("Silenciar", "Mute"); add.AccessibleName = L.T("Agregar otro video al final", "Add another video at the end");
+            volume.AccessibleName = L.T("Volumen de la vista previa", "Preview volume"); timeline.AccessibleName = L.T("Línea de tiempo", "Timeline");
+            tips.SetToolTip(play, L.T("Reproducir o pausar (Espacio). Salta lo que quitaste", "Play or pause (Space). Skips what you removed"));
+            tips.SetToolTip(start, L.T("El video empieza en este fotograma (I)", "The video starts at this frame (I)"));
+            tips.SetToolTip(end, L.T("El video termina en este fotograma (O)", "The video ends at this frame (O)"));
+            tips.SetToolTip(cut, L.T("Partir en dos acá (C). Después elegí una parte y quitala", "Split in two here (C). Then pick a part and remove it"));
+            tips.SetToolTip(remove, L.T("Quitar la parte donde está el marcador, o recuperarla (Supr)", "Remove the part under the marker, or restore it (Delete)"));
+            tips.SetToolTip(undo, L.T("Deshacer (Ctrl + Z)", "Undo (Ctrl + Z)"));
+            tips.SetToolTip(redo, L.T("Rehacer (Ctrl + Y)", "Redo (Ctrl + Y)"));
+            tips.SetToolTip(mute, L.T("Silenciar la vista previa (M)", "Mute the preview (M)"));
+            tips.SetToolTip(open, L.T("Abrir otro video y empezar de nuevo (Ctrl + O)", "Open another video and start over (Ctrl + O)"));
+            tips.SetToolTip(add, L.T("Agregar otro video al final", "Add another video at the end"));
+            side.SetTexts();
+            general.Items.Clear();
+            general.Items.Add(L.T("Abrir…", "Open…"), null, delegate { Browse(false); });
+            general.Items.Add(new ToolStripSeparator());
+            general.Items.Add(new ToolStripMenuItem("Español", null, delegate { Speak("es"); }) { Checked = L.Code == "es" });
+            general.Items.Add(new ToolStripMenuItem("English", null, delegate { Speak("en"); }) { Checked = L.Code == "en" });
+            foreach (ToolStripItem i in general.Items) i.ForeColor = Theme.Text;
+        }
+
+        void Speak(string language)
+        {
+            if (language == L.Code) return;
+            L.Use(language);
+            settings.Language = language;
+            BeginInvoke((Action)delegate // el menu todavia se esta cerrando
+            {
+                trouble = null; // estaba escrito en el otro idioma
+                SetTexts();
+                ShowPlace(); RefreshPlan(); RefreshState();
+            });
         }
 
         // ---- La ventana ----
@@ -254,8 +287,8 @@ namespace Editor
         {
             using (var d = new OpenFileDialog
             {
-                Title = adding ? "Agregar un video al final" : "Abrir un video", Multiselect = true,
-                Filter = "Videos|*" + string.Join(";*", Folder.Videos) + "|Todos los archivos|*.*"
+                Title = adding ? L.T("Agregar un video al final", "Add a video at the end") : L.T("Abrir un video", "Open a video"), Multiselect = true,
+                Filter = "Videos|*" + string.Join(";*", Folder.Videos) + L.T("|Todos los archivos|*.*", "|All files|*.*")
             })
                 if (d.ShowDialog(this) == DialogResult.OK) OpenFiles(d.FileNames, adding && !project.Empty);
         }
@@ -283,7 +316,7 @@ namespace Editor
                         }));
                     }
                     catch (EditorException e) { error = Named(files, f) + e.Message; }
-                    catch (Exception e) { error = Named(files, f) + "No se pudo abrir: " + e.Message; }
+                    catch (Exception e) { error = Named(files, f) + L.T("No se pudo abrir: ", "Could not open: ") + e.Message; }
                 ui.Post(delegate { if (v == opening && !IsDisposed) Opened(list, error, adding); }, null);
             });
         }
@@ -313,8 +346,8 @@ namespace Editor
         /// <summary>Con un video de varios GB, abrir tarda lo que tarde el disco en leerlo.</summary>
         void ShowOpening(int percent)
         {
-            Text = "Abriendo… " + percent + " % - Cortazo";
-            if (project.Empty) hint.Text = "Abriendo… " + percent + " %";
+            Text = L.T("Abriendo… ", "Opening… ") + percent + " % - Cortazo";
+            if (project.Empty) hint.Text = L.T("Abriendo… ", "Opening… ") + percent + " %";
         }
         /// <summary>Llega desde el hilo que lee el sonido.</summary>
         void Redraw() { ui.Post(delegate { if (!IsDisposed) timeline.Invalidate(); }, null); }
@@ -323,8 +356,8 @@ namespace Editor
         void ShowDrop(bool on)
         {
             if (project.Empty) return;
-            timeline.Drop = on ? "Soltalo acá para agregarlo al final" : null;
-            if (on) { hint.Text = "Soltalo acá para empezar de nuevo con ese video"; hint.Visible = true; hint.BringToFront(); }
+            timeline.Drop = on ? L.T("Soltalo acá para agregarlo al final", "Drop it here to add it at the end") : null;
+            if (on) { hint.Text = L.T("Soltalo acá para empezar de nuevo con ese video", "Drop it here to start over with that video"); hint.Visible = true; hint.BringToFront(); }
             else RefreshState();
         }
 
@@ -344,7 +377,7 @@ namespace Editor
         void Remove()
         {
             if (!Ready()) return;
-            if (project.Pieces.Count == 1 && !Piece.Off) side.ShowTip("Primero partilo", "Llevá el marcador a donde empieza lo que sobra y apretá Cortar; después, a donde termina, y Cortar de nuevo. Ahí elegís esa parte y la quitás.");
+            if (project.Pieces.Count == 1 && !Piece.Off) side.ShowTip(L.T("Primero partilo", "Split it first"), L.T("Llevá el marcador a donde empieza lo que sobra y apretá Cortar; después, a donde termina, y Cortar de nuevo. Ahí elegís esa parte y la quitás.", "Move the marker to where the unwanted part starts and press Cut; then to where it ends, and Cut again. Then pick that part and remove it."));
             else project.Toggle(project.IndexOf(player.Source, player.At));
         }
         /// <summary>Para marcar algo hay que ver el fotograma: se pausa.</summary>
@@ -379,19 +412,19 @@ namespace Editor
             var s = project.Pieces[index].Source;
             var menu = new ContextMenuStrip { Renderer = new DarkRenderer(), ShowImageMargin = false, Font = Theme.Normal };
             Action<string, Action> item = (text, act) => menu.Items.Add(new ToolStripMenuItem(text, null, delegate { act(); }) { ForeColor = Theme.Text });
-            item("Empieza acá", StartHere);
-            item("Termina acá", EndHere);
-            item("Cortar acá", Cut);
-            item(Piece.Off ? "Recuperar esta parte" : "Quitar esta parte", Remove);
+            item(L.T("Empieza acá", "Start here"), StartHere);
+            item(L.T("Termina acá", "End here"), EndHere);
+            item(L.T("Cortar acá", "Cut here"), Cut);
+            item(Piece.Off ? L.T("Recuperar esta parte", "Restore this part") : L.T("Quitar esta parte", "Remove this part"), Remove);
             if (project.Sources().Count > 1)
             {
                 menu.Items.Add(new ToolStripSeparator());
-                if (project.Beside(s, -1) != null) item("Mover este video antes", () => project.Move(s, -1));
-                if (project.Beside(s, 1) != null) item("Mover este video después", () => project.Move(s, 1));
-                item("Sacar este video", () => project.Remove(s));
+                if (project.Beside(s, -1) != null) item(L.T("Mover este video antes", "Move this video earlier"), () => project.Move(s, -1));
+                if (project.Beside(s, 1) != null) item(L.T("Mover este video después", "Move this video later"), () => project.Move(s, 1));
+                item(L.T("Sacar este video", "Take this video out"), () => project.Remove(s));
             }
             menu.Items.Add(new ToolStripSeparator());
-            item("Agregar otro video…", () => Browse(true));
+            item(L.T("Agregar otro video…", "Add another video…"), () => Browse(true));
             menu.Closed += delegate { if (IsHandleCreated) BeginInvoke((Action)menu.Dispose); };
             menu.Show(timeline, at);
         }
@@ -403,7 +436,7 @@ namespace Editor
             double t = project.TimeOf(player.Source, player.At);
             timeline.Time = t;
             clock.Text = Words.Time(t, true) + " / " + Words.Time(project.Length, false);
-            remove.Text = Piece.Off ? "Recuperar" : "Quitar";
+            remove.Text = Piece.Off ? L.T("Recuperar", "Restore") : L.T("Quitar", "Remove");
         }
 
         void RefreshPlan()
@@ -425,8 +458,8 @@ namespace Editor
             start.Enabled = cut.Enabled = remove.Enabled = end.Enabled = any;
             undo.Enabled = project.CanUndo; redo.Enabled = project.CanRedo;
             add.Visible = any;
-            string say = loading && !any ? "Abriendo…" : any ? player.Error : trouble != null ? trouble + "\n\nHacé clic para elegir otro" : Editor.Ffmpeg.Path == null
-                ? "Falta ffmpeg, el programa que corta y guarda los videos.\n\nEn una terminal: winget install Gyan.FFmpeg\nDespués, cerrá el editor y abrilo de nuevo." : Welcome;
+            string say = loading && !any ? L.T("Abriendo…", "Opening…") : any ? player.Error : trouble != null ? trouble + L.T("\n\nHacé clic para elegir otro", "\n\nClick to pick another one") : Editor.Ffmpeg.Path == null
+                ? L.T("Falta ffmpeg, el programa que corta y guarda los videos.\n\nEn una terminal: winget install Gyan.FFmpeg\nDespués, cerrá el editor y abrilo de nuevo.", "ffmpeg is missing. It is the program that cuts and saves the videos.\n\nIn a terminal: winget install Gyan.FFmpeg\nThen close the editor and open it again.") : Welcome;
             hint.Text = say; hint.Visible = say != null;
             screen.Visible = any && player.Error == null;
             var sources = project.Sources();
@@ -448,7 +481,7 @@ namespace Editor
         }
 
         // ---- Guardar ----
-        static readonly Regex OwnTag = new Regex(@" \((recortado|unido|vertical|\d+ MB)[^()]*\)$");
+        static readonly Regex OwnTag = new Regex(@" \((recortado|unido|trimmed|joined|vertical|\d+ MB)[^()]*\)$");
 
         /// <summary>Al lado del original y con lo que se le hizo en el nombre. Nunca uno que ya exista.</summary>
         string Output()
@@ -458,7 +491,7 @@ namespace Editor
             var tags = new List<string>();
             if (side.Vertical) tags.Add("vertical");
             if (side.MaxMb > 0 && !plan.Copy) tags.Add(side.MaxMb + " MB");
-            if (tags.Count == 0) tags.Add(plan.Parts.Any(p => p.Source != plan.Parts[0].Source) ? "unido" : "recortado");
+            if (tags.Count == 0) tags.Add(plan.Parts.Any(p => p.Source != plan.Parts[0].Source) ? L.T("unido", "joined") : L.T("recortado", "trimmed"));
             for (int n = 1; ; n++)
             {
                 string end = " (" + string.Join(", ", tags) + (n > 1 ? " " + n : "") + ").mp4";
@@ -471,10 +504,10 @@ namespace Editor
         {
             if (plan == null) return;
             string f = Output();
-            using (var d = new SaveFileDialog { Title = "Guardar como", Filter = "Video MP4|*.mp4", DefaultExt = "mp4", FileName = Path.GetFileName(f), InitialDirectory = Path.GetDirectoryName(f), OverwritePrompt = false })
+            using (var d = new SaveFileDialog { Title = L.T("Guardar como", "Save as"), Filter = L.T("Video MP4|*.mp4", "MP4 video|*.mp4"), DefaultExt = "mp4", FileName = Path.GetFileName(f), InitialDirectory = Path.GetDirectoryName(f), OverwritePrompt = false })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                if (File.Exists(Folder.Reach(d.FileName))) { side.ShowError("Ya hay un archivo con ese nombre. Elegí otro: no se pisa ninguno.", false); return; }
+                if (File.Exists(Folder.Reach(d.FileName))) { side.ShowError(L.T("Ya hay un archivo con ese nombre. Elegí otro: no se pisa ninguno.", "There is already a file with that name. Pick another: nothing gets overwritten."), false); return; }
                 chosen = d.FileName;
             }
             RefreshPlan();
@@ -497,7 +530,7 @@ namespace Editor
                 try { file = Motor.Run(job, file, p => progress = (float)p, cancel); }
                 catch (OperationCanceledException) { error = ""; }
                 catch (EditorException e) { error = e.Message; }
-                catch (Exception e) { error = "No se pudo guardar: " + e.Message; }
+                catch (Exception e) { error = L.T("No se pudo guardar: ", "Could not save: ") + e.Message; }
                 ui.Post(delegate { if (!IsDisposed) Saved(file, error); }, null);
             }) { IsBackground = true };
             worker.Start();
@@ -523,7 +556,7 @@ namespace Editor
         void CopyFile()
         {
             try { Clipboard.SetFileDropList(new StringCollection { saved }); side.ShowCopied(); }
-            catch (ExternalException) { side.ShowError("Otro programa está usando el portapapeles. Probá de nuevo.", false); }
+            catch (ExternalException) { side.ShowError(L.T("Otro programa está usando el portapapeles. Probá de nuevo.", "Another program is using the clipboard. Try again."), false); }
         }
 
         /// <summary>Pregunta de si o no. Aparte, para poder probar la ventana sola.</summary>
@@ -536,7 +569,7 @@ namespace Editor
         {
             if (saving != null)
             {
-                if (e.CloseReason == CloseReason.UserClosing && !Ask("Se está guardando un video. ¿Cerrar igual? Lo que falta se descarta.")) { e.Cancel = true; return; }
+                if (e.CloseReason == CloseReason.UserClosing && !Ask(L.T("Se está guardando un video. ¿Cerrar igual? Lo que falta se descarta.", "A video is being saved. Close anyway? It will be discarded."))) { e.Cancel = true; return; }
                 if (saving != null) { saving.Cancel(); worker.Join(5000); } // para que no quede un archivo a medias
             }
             base.OnFormClosing(e);
@@ -606,6 +639,7 @@ namespace Editor
     class Settings
     {
         public int Volume = 100, MaxMb;
+        public string Language = ""; // "" = el de Windows; si no, es | en
         public bool Muted, Exact, Maximized;
         public Rectangle Window; // sin maximizar; vacia si no se sabe
 
@@ -619,6 +653,7 @@ namespace Editor
                 foreach (string line in File.ReadAllLines(FilePath))
                 {
                     string[] p = line.Split(new[] { '=' }, 2);
+                    if (p.Length == 2 && p[0] == "idioma") { s.Language = p[1].Trim(); continue; }
                     int[] v;
                     try { v = p.Length < 2 ? new int[0] : p[1].Split(',').Select(int.Parse).ToArray(); }
                     catch (Exception) { continue; } // no son numeros, o no caben
@@ -640,6 +675,7 @@ namespace Editor
         {
             var lines = new List<string> { "volumen=" + Volume, "silenciado=" + (Muted ? 1 : 0), "peso=" + MaxMb, "exacto=" + (Exact ? 1 : 0), "maximizada=" + (Maximized ? 1 : 0) };
             if (!Window.IsEmpty) lines.Add("ventana=" + Window.X + "," + Window.Y + "," + Window.Width + "," + Window.Height);
+            if (Language != "") lines.Add("idioma=" + Language);
             try { File.WriteAllLines(FilePath, lines); }
             catch (IOException) { } // carpeta de solo lectura: se usa igual, pero no se recuerda
             catch (UnauthorizedAccessException) { }

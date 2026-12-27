@@ -12,14 +12,14 @@ namespace Editor
         /// <summary>Changed: se eligio otra cosa. Los demas son los botones.</summary>
         public event Action Changed, Save, Cancel, Rename, Watch, CopyFile, Reveal, Typed;
 
-        readonly Btn normal = new Btn("Original"), vertical = new Btn("Vertical 9:16"),
-            free = new Btn("Sin límite"), chat = new Btn("20 MB"), phone = new Btn("64 MB"),
-            quick = new Btn("Al instante"), exact = new Btn("Exacto"),
-            save = new Btn("Guardar") { Primary = true, Font = Theme.Bold }, cancel = new Btn("Cancelar"), rename = new Btn("Cambiar"),
-            watch = new Btn("Ver"), copy = new Btn("Copiar"), reveal = new Btn("Carpeta");
-        readonly SizeBox size = new SizeBox { BoxName = "Otro peso máximo, en MB" };
-        readonly Label shapeTitle = Text_("Forma"), sizeTitle = Text_("Peso máximo"), cutTitle = Text_("Corte"),
-            sizeHint = Text_("Discord gratis acepta 20 MB; WhatsApp, 64."), title = Text_(""), detail = Text_(""), name = Text_("");
+        readonly Btn normal = new Btn("Original"), vertical = new Btn("Vertical 9:16"), // igual en los dos idiomas
+            free = new Btn(""), chat = new Btn("20 MB"), phone = new Btn("64 MB"),
+            quick = new Btn(""), exact = new Btn(""),
+            save = new Btn("") { Primary = true, Font = Theme.Bold }, cancel = new Btn(""), rename = new Btn(""),
+            watch = new Btn(""), copy = new Btn(""), reveal = new Btn("");
+        readonly SizeBox size = new SizeBox();
+        readonly Label shapeTitle = Text_(""), sizeTitle = Text_(""), cutTitle = Text_(""),
+            sizeHint = Text_(""), title = Text_(""), detail = Text_(""), name = Text_("");
         readonly Meter meter = new Meter { Visible = false };
         readonly ToolTip tips;
         bool isVertical, isExact, saving, done, ready;
@@ -41,18 +41,6 @@ namespace Editor
             name.TextAlign = ContentAlignment.MiddleLeft;
             Controls.AddRange(new Control[] { shapeTitle, normal, vertical, sizeTitle, free, chat, phone, size, sizeHint, cutTitle, quick, exact,
                 title, detail, watch, copy, reveal, meter, name, rename, save, cancel });
-            normal.AccessibleName = "Forma original"; vertical.AccessibleName = "Vertical, para el celular";
-            free.AccessibleName = "Sin límite de peso"; chat.AccessibleName = "Hasta 20 MB"; phone.AccessibleName = "Hasta 64 MB";
-            quick.AccessibleName = "Cortar al instante"; exact.AccessibleName = "Corte exacto";
-            tips.SetToolTip(vertical, "Para el celular: se ve solo una parte, la que elijas arrastrando la imagen");
-            tips.SetToolTip(quick, "No vuelve a codificar: tarda muy poco y no pierde calidad, pero solo puede empezar en ciertos fotogramas");
-            tips.SetToolTip(exact, "Vuelve a codificar: tarda más y corta justo donde marcaste");
-            tips.SetToolTip(chat, "Lo que acepta Discord gratis"); tips.SetToolTip(phone, "Lo que acepta WhatsApp");
-            tips.SetToolTip(save, "Guardar en un archivo nuevo (Ctrl + S). El original no se toca");
-            tips.SetToolTip(copy, "Copia el archivo: pegalo en un chat o en una carpeta con Ctrl + V");
-            tips.SetToolTip(watch, "Abrirlo con tu reproductor");
-            tips.SetToolTip(reveal, "Mostrarlo en su carpeta");
-
             normal.Click += delegate { isVertical = false; Choose(); };
             vertical.Click += delegate { isVertical = true; Choose(); };
             free.Click += delegate { size.Value = 0; Choose(); };
@@ -70,6 +58,27 @@ namespace Editor
             reveal.Click += delegate { if (Reveal != null) Reveal(); };
             Mark();
             Clear();
+        }
+
+        public void SetTexts()
+        {
+            shapeTitle.Text = L.T("Forma", "Shape"); sizeTitle.Text = L.T("Peso máximo", "Maximum size"); cutTitle.Text = L.T("Corte", "Cut");
+            sizeHint.Text = L.T("Discord gratis acepta 20 MB; WhatsApp, 64.", "Free Discord accepts 20 MB; WhatsApp, 64.");
+            free.Text = L.T("Sin límite", "No limit"); quick.Text = L.T("Al instante", "Instant"); exact.Text = L.T("Exacto", "Exact");
+            save.Text = done ? L.T("Guardar otra copia", "Save another copy") : L.T("Guardar", "Save"); cancel.Text = L.T("Cancelar", "Cancel"); rename.Text = L.T("Cambiar", "Change");
+            watch.Text = L.T("Ver", "Watch"); copy.Text = L.T("Copiar", "Copy"); reveal.Text = L.T("Carpeta", "Folder");
+            size.BoxName = L.T("Otro peso máximo, en MB", "Other maximum size, in MB");
+            normal.AccessibleName = L.T("Forma original", "Original shape"); vertical.AccessibleName = L.T("Vertical, para el celular", "Vertical, for phones");
+            free.AccessibleName = L.T("Sin límite de peso", "No size limit"); chat.AccessibleName = L.T("Hasta 20 MB", "Up to 20 MB"); phone.AccessibleName = L.T("Hasta 64 MB", "Up to 64 MB");
+            quick.AccessibleName = L.T("Cortar al instante", "Instant cut"); exact.AccessibleName = L.T("Corte exacto", "Exact cut");
+            tips.SetToolTip(vertical, L.T("Para el celular: se ve solo una parte, la que elijas arrastrando la imagen", "For phones: only one part shows, the one you choose by dragging the picture"));
+            tips.SetToolTip(quick, L.T("No vuelve a codificar: tarda muy poco y no pierde calidad, pero solo puede empezar en ciertos fotogramas", "No re-encoding: very fast and lossless, but it can only start at certain frames"));
+            tips.SetToolTip(exact, L.T("Vuelve a codificar: tarda más y corta justo donde marcaste", "Re-encodes: takes longer and cuts exactly where you marked"));
+            tips.SetToolTip(chat, L.T("Lo que acepta Discord gratis", "What free Discord accepts")); tips.SetToolTip(phone, L.T("Lo que acepta WhatsApp", "What WhatsApp accepts"));
+            tips.SetToolTip(save, L.T("Guardar en un archivo nuevo (Ctrl + S). El original no se toca", "Save to a new file (Ctrl + S). The original is not touched"));
+            tips.SetToolTip(copy, L.T("Copia el archivo: pegalo en un chat o en una carpeta con Ctrl + V", "Copies the file: paste it in a chat or a folder with Ctrl + V"));
+            tips.SetToolTip(watch, L.T("Abrirlo con tu reproductor", "Open it with your player"));
+            tips.SetToolTip(reveal, L.T("Mostrarlo en su carpeta", "Show it in its folder"));
         }
 
         public bool Vertical { get { return isVertical; } }
@@ -105,7 +114,7 @@ namespace Editor
             save.Visible = !saving;
             save.Enabled = ready;
             // Recien guardado, lo que sigue es verlo o mandarlo; hacer otra copia igual queda a mano, sin llamar la atencion.
-            save.Primary = !done; save.Text = done ? "Guardar otra copia" : "Guardar"; save.Invalidate();
+            save.Primary = !done; save.Text = done ? L.T("Guardar otra copia", "Save another copy") : L.T("Guardar", "Save"); save.Invalidate();
             name.Visible = rename.Visible = ready && !saving && !done;
             Mark();
             PerformLayout();
@@ -123,42 +132,43 @@ namespace Editor
             name.Text = file == null ? "" : Path.GetFileName(file);
             tips.SetToolTip(name, file);
             if (saving) return; // al terminar se muestra como salio
-            if (plan == null) Say("No se puede guardar", Theme.Accent, error);
-            else if (whole && plan.Copy) Say("Dura " + Words.Length(plan.Seconds) + " y pesa " + Words.Size(plan.EstimatedBytes), Theme.Text, plan.Options.MaxBytes > 0
-                ? "Ya entra en " + plan.Options.MaxBytes / 1000000 + " MB así como está. Arrastrá los bordes naranjas para recortarlo."
-                : "Está entero. Arrastrá los bordes naranjas para recortarlo, o elegí un peso máximo para achicarlo.");
+            if (plan == null) Say(L.T("No se puede guardar", "Cannot save"), Theme.Accent, error);
+            else if (whole && plan.Copy) Say(L.T("Dura ", "It is ") + Words.Length(plan.Seconds) + L.T(" y pesa ", ", ") + Words.Size(plan.EstimatedBytes), Theme.Text, plan.Options.MaxBytes > 0
+                ? L.T("Ya entra en " + plan.Options.MaxBytes / 1000000 + " MB así como está. Arrastrá los bordes naranjas para recortarlo.", "It already fits in " + plan.Options.MaxBytes / 1000000 + " MB as it is. Drag the orange edges to trim it.")
+                : L.T("Está entero. Arrastrá los bordes naranjas para recortarlo, o elegí un peso máximo para achicarlo.", "It is untouched. Drag the orange edges to trim it, or pick a maximum size to shrink it."));
             else Say(Head(plan), Theme.Text, Explain(plan));
             Arrange();
         }
 
         static string Head(Plan plan)
         {
-            string s = "Queda de " + Words.Length(plan.Seconds);
-            return plan.Options.MaxBytes > 0 && !plan.Copy ? s + " en menos de " + plan.Options.MaxBytes / 1000000 + " MB" : plan.EstimatedBytes > 0 ? s + " y pesa unos " + Words.Size(plan.EstimatedBytes) : s;
+            string s = L.T("Queda de ", "Result: ") + Words.Length(plan.Seconds);
+            return plan.Options.MaxBytes > 0 && !plan.Copy ? s + L.T(" en menos de ", " in under ") + plan.Options.MaxBytes / 1000000 + " MB" : plan.EstimatedBytes > 0 ? s + L.T(" y pesa unos ", ", about ") + Words.Size(plan.EstimatedBytes) : s;
         }
 
         static string Explain(Plan plan)
         {
             string picture = Words.Picture(plan.Width, plan.Height, plan.Fps);
             if (plan.Copy)
-                return plan.Added < 0.02 ? "Se guarda al instante y la imagen no cambia."
-                    : "Se guarda al instante y la imagen no cambia, pero quedan " + Words.Seconds(plan.Added) + " de más: lo rayado en la línea de tiempo. Para sacarlos, elegí Exacto.";
+                return plan.Added < 0.02 ? L.T("Se guarda al instante y la imagen no cambia.", "It saves instantly and the picture does not change.")
+                    : L.T("Se guarda al instante y la imagen no cambia, pero quedan " + Words.Seconds(plan.Added) + " de más: lo rayado en la línea de tiempo. Para sacarlos, elegí Exacto.",
+                        "It saves instantly and the picture does not change, but " + Words.Seconds(plan.Added) + " extra stays in: the striped part of the timeline. To drop it, pick Exact.");
             string s;
             if (plan.Options.MaxBytes > 0)
             {
                 var first = plan.Parts[0].Source;
                 bool lower = !plan.Options.Vertical && (plan.Height < first.ViewHeight - 1 || plan.Fps < first.Fps - 1);
-                s = lower ? "Para que entre, baja a " + picture + "." : "Se ve a " + picture + ".";
+                s = (lower ? L.T("Para que entre, baja a ", "To make it fit, it drops to ") : L.T("Se ve a ", "Plays at ")) + picture + ".";
             }
-            else s = "Se ve a " + picture + (plan.Options.Vertical ? ". Arrastrá la imagen para elegir qué parte entra." : " y corta justo donde marcaste.");
-            return s + (plan.Reason != null ? "\nHay que volver a codificar: " + plan.Reason + "." : " Tarda más, porque hay que volver a codificar.");
+            else s = L.T("Se ve a ", "Plays at ") + picture + (plan.Options.Vertical ? L.T(". Arrastrá la imagen para elegir qué parte entra.", ". Drag the picture to choose which part fits.") : L.T(" y corta justo donde marcaste.", " and cuts exactly where you marked."));
+            return s + (plan.Reason != null ? L.T("\nHay que volver a codificar: ", "\nIt has to be re-encoded: ") + plan.Reason + "." : L.T(" Tarda más, porque hay que volver a codificar.", " It takes longer because it has to be re-encoded."));
         }
 
         /// <param name="save">Lo que fallo es el guardado. Cualquier otra cosa no lo interrumpe: se dice al lado del avance.</param>
         public void ShowError(string text, bool save)
         {
             if (saving && !save) { aside = text; return; }
-            saving = done = false; Say("No se pudo", Theme.Accent, text + Aside()); Arrange();
+            saving = done = false; Say(L.T("No se pudo", "It did not work"), Theme.Accent, text + Aside()); Arrange();
         }
         string Aside() { string s = aside == null ? "" : "\n" + aside; aside = null; return s; }
 
@@ -168,21 +178,21 @@ namespace Editor
             saving = true; done = false;
             meter.Value = part;
             // Al principio la cuenta no dice nada: se espera un poco para no mostrar cualquier numero.
-            string left = part > 0.05 && elapsed > 1500 ? "Faltan unos " + Math.Max(1, (int)Math.Round(elapsed / 1000.0 * (1 - part) / part)) + " s." : "";
-            Say("Guardando… " + (int)(part * 100) + " %", Theme.Text, left + (aside == null ? "" : "\n" + aside));
+            string left = part > 0.05 && elapsed > 1500 ? L.T("Faltan unos ", "About ") + Math.Max(1, (int)Math.Round(elapsed / 1000.0 * (1 - part) / part)) + L.T(" s.", " s left.") : "";
+            Say(L.T("Guardando… ", "Saving… ") + (int)(part * 100) + " %", Theme.Text, left + (aside == null ? "" : "\n" + aside));
             if (start) Arrange();
         }
 
         public void ShowDone(string file, long bytes)
         {
             saving = false; done = true;
-            copy.Text = "Copiar";
-            Say("Listo: pesa " + Words.Size(bytes), Theme.Ok, Path.GetFileName(file) + Aside());
+            copy.Text = L.T("Copiar", "Copy");
+            Say(L.T("Listo: pesa ", "Done: it is ") + Words.Size(bytes), Theme.Ok, Path.GetFileName(file) + Aside());
             Arrange();
         }
         public void ShowTip(string head, string text) { if (saving) return; done = false; Say(head, Theme.Text, text); Arrange(); }
-        public void ShowCancelled() { saving = done = false; Say("Cancelado", Theme.Text, "No quedó ningún archivo a medias." + Aside()); Arrange(); }
-        public void ShowCopied() { copy.Text = "Copiado"; }
+        public void ShowCancelled() { saving = done = false; Say(L.T("Cancelado", "Cancelled"), Theme.Text, L.T("No quedó ningún archivo a medias.", "No half-made file was left behind.") + Aside()); Arrange(); }
+        public void ShowCopied() { copy.Text = L.T("Copiado", "Copied"); }
 
         protected override void OnLayout(LayoutEventArgs e)
         {

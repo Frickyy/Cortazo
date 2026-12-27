@@ -1,5 +1,7 @@
 # Cortazo
 
+**Español** · [English](README.en.md)
+
 Editor simple para clips de juegos en Windows 10 y 11 de 64 bits: recortar, sacar partes del medio, unir, achicar para un chat y pasar a vertical. Los originales no se tocan: siempre guarda en un archivo nuevo.
 
 Necesita [ffmpeg](https://ffmpeg.org), el mismo que usa Clipeo. Si no lo tenés, abrí PowerShell, escribí `winget install Gyan.FFmpeg` y volvé a abrir el editor. También podés copiar `ffmpeg.exe` en la carpeta del programa.
@@ -21,6 +23,8 @@ Es una versión temprana. Si algo falla, contalo en [Issues](https://github.com/
 Lo naranja se guarda; lo gris y bajito, no, pero se puede recuperar. El dibujo es el sonido: los tiros se ven como picos.
 
 **Al instante o exacto.** Al instante no vuelve a codificar: tarda alrededor de un segundo y no pierde calidad, pero solo puede empezar en ciertos fotogramas (en los clips de Clipeo, uno por segundo). Lo que sobra se ve rayado. Exacto corta justo donde marcaste y tarda más.
+
+Si tu Windows está en español, arranca en español; si no, en inglés. Para cambiarlo, clic derecho en la imagen y elegí **Español** o **English**.
 
 | Tecla | Qué hace |
 | --- | --- |

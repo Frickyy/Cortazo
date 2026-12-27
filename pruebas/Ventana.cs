@@ -9,6 +9,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using L = Vistazo.L;
+using Btn = Vistazo.Btn;
 
 namespace Editor
 {
@@ -97,7 +99,7 @@ namespace Editor
         static void OpenAt(Size size, params string[] files)
         {
             if (f != null) { f.Close(); W(0.1); }
-            File.WriteAllText(Path.Combine(Application.StartupPath, "cortazo.ini"), "volumen=3\r\n");
+            File.WriteAllText(Path.Combine(Application.StartupPath, "cortazo.ini"), "volumen=3\r\nidioma=" + L.Code + "\r\n");
             f = new Quiet(files, size); f.Show();
             if (files.Length > 0) { Ok("abre " + Path.GetFileName(files[0]), Until(() => !P.Empty) && Still()); }
         }
@@ -108,6 +110,7 @@ namespace Editor
             if (Process.GetProcessesByName("cs2").Length > 0) { Console.WriteLine("Hay un juego abierto: no se prueba."); return 9; }
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             Application.ThreadException += (s, e) => { bad++; Console.WriteLine("EXCEPCION " + e.Exception); };
+            L.Use(Environment.GetEnvironmentVariable("IDIOMA") ?? "es"); // las comprobaciones de textos estan en español
             dir = a[1]; Directory.CreateDirectory(dir);
             var v = a.Skip(2).ToArray();
             typeof(Ventana).GetMethod(a[0], All | BindingFlags.Static).Invoke(null, new object[] { v });
@@ -136,6 +139,21 @@ namespace Editor
                 OpenAt(new Size(936, 619), v[0]); W(1); Shot("9-chica");
             }
         }
+        // ---- Los dos idiomas ----
+        /// <summary>Cambiarlo con un video abierto no pierde nada de lo hecho.</summary>
+        static void idioma(string[] v)
+        {
+            Open(v[0]); Click(Tl, X(P.Length * 0.3), 5); Still(); Key(Keys.C); Key(Keys.Delete); string was = Pieces();
+            string es = S_("title").Text; var menu = G<ContextMenuStrip>(f, "general");
+            menu.Items[3].PerformClick(); W(0.3);
+            Ok("pasa a ingles", L.Code == "en" && S_("save").Text == "Save" && G<Btn>(f, "cut").Text == "Cut" && S_("title").Text.StartsWith("Result: "), S_("title").Text);
+            Ok("los cortes quedan igual", Pieces() == was && P.CanUndo, Pieces()); Shot("ingles");
+            string file = Save(); Ok("guarda con el nombre en ingles", Path.GetFileName(file).EndsWith("(trimmed).mp4") && S_("title").Text.StartsWith("Done"), file);
+            Open(file); File.Delete(Path.Combine(dir, "x")); Ok("no junta marcas en los nombres", !Path.GetFileName((string)typeof(EditorForm).GetMethod("Output", All).Invoke(f, null)).Contains("trimmed) ("));
+            menu = G<ContextMenuStrip>(f, "general"); menu.Items[2].PerformClick(); W(0.3); Ok("vuelve a español", G<Btn>(f, "cut").Text == "Cortar" && S_("save").Text == "Guardar");
+            f.Close(); Ok("se recuerda", File.ReadAllText(Path.Combine(Application.StartupPath, "cortazo.ini")).Contains("idioma=es")); f = null;
+        }
+
         // ---- Lo que se ve es lo que se guarda ----
         /// <summary>El numero de fotograma (de 0 a 63) de cada imagen de un video de prueba.</summary>
         static List<int> Levels(string file)
