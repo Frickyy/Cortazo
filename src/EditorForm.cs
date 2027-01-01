@@ -13,7 +13,7 @@ using Vistazo;
 
 [assembly: System.Reflection.AssemblyTitle("Cortazo")]
 [assembly: System.Reflection.AssemblyProduct("Cortazo")]
-[assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.1.0")]
 
 namespace Editor
 {
